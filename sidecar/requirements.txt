@@ -1,0 +1,50 @@
+# Web server & IPC
+fastapi==0.115.0
+uvicorn[standard]==0.32.0
+websockets==13.1
+
+# Audio capture
+soundcard==0.4.6
+numpy==2.1.2
+
+# Speech-to-text
+deepgram-sdk==3.7.7
+
+# LLM — OpenAI (switched from Groq 2026-07-14, see rag_engine.py header:
+# paid OpenAI credits over Groq free-tier rate limits; TTFT tradeoff noted).
+openai>=1.60,<3
+
+# RAG stack — vector-only (see rag_engine.py header for why).
+# Pinned to llama-index-core 0.14.x line; integrations track that range.
+# (lightrag-hku and anthropic removed 2026-07-05: never imported by the
+#  runtime. Re-add deliberately if the graph path / offline vault tasks ship.)
+llama-index-core>=0.14,<0.15
+llama-index-embeddings-huggingface>=0.7,<0.8
+
+# Hybrid retrieval + reranking (see retrieval.py).
+# rank-bm25: lexical retrieval; pure Python + numpy, bundles unchanged.
+# flashrank: quantised ONNX cross-encoder. Measured 3-4x faster than the
+#   sentence-transformers CrossEncoder for the same ranking quality, which is
+#   what makes reranking affordable inside the live latency budget. Pulls
+#   onnxruntime; downloads a 21MB model to CF_DATA_DIR on first use.
+#   Set CF_RERANK=off to disable and fall back to fused ranking.
+rank-bm25==0.2.2
+flashrank==0.2.10
+
+# Embedding model
+sentence-transformers==3.3.1
+torch==2.5.1  # CPU only — add --index-url https://download.pytorch.org/whl/cpu
+
+# TODO(A1 follow-up): pandas was here "for the LlamaIndex LanceDB vector
+# store" — LanceDB is gone (simple persisted vector store now). Verify
+# llama-index-core imports without pandas, then drop it.
+pandas>=2.2,<3
+
+# Obsidian vault parsing
+python-frontmatter==1.1.0
+networkx==3.4.2
+
+# Config & utils
+pydantic==2.13.3
+python-dotenv==1.0.1
+aiofiles==24.1.0

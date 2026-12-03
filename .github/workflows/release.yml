@@ -1,0 +1,130 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+jobs:
+  release:
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: '--target aarch64-apple-darwin'
+            target: aarch64-apple-darwin
+          - platform: macos-13
+            args: '--target x86_64-apple-darwin'
+            target: x86_64-apple-darwin
+          - platform: windows-latest
+            args: ''
+            target: x86_64-pc-windows-msvc
+
+    runs-on: ${{ matrix.platform }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: './src-tauri -> target'
+
+      - name: Install JS dependencies
+        run: npm install
+
+      # ---------- Python sidecar bundle ----------
+      # We install torch from PyTorch's CPU-only index FIRST so pip doesn't
+      # resolve the CUDA wheel on Linux/Windows runners (saves ~2GB of
+      # wheels and ~600MB of bundle size). Then the rest of requirements
+      # picks up the already-satisfied torch.
+      - name: Install Python sidecar dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -r sidecar/requirements.txt
+          python -m pip install -r sidecar/requirements-dev.txt
+        shell: bash
+
+      - name: Verify sidecar imports + tests still pass
+        run: |
+          cd sidecar
+          python -m pytest tests/ -q
+        shell: bash
+
+      - name: Build Python sidecar binary (macOS / Linux)
+        if: matrix.platform != 'windows-latest'
+        run: |
+          cd sidecar
+          python -m PyInstaller --onefile main.py --name cf-sidecar --noconfirm
+          mkdir -p ../src-tauri/binaries
+          cp dist/cf-sidecar ../src-tauri/binaries/cf-sidecar-${{ matrix.target }}
+          chmod +x ../src-tauri/binaries/cf-sidecar-${{ matrix.target }}
+        shell: bash
+
+      - name: Build Python sidecar binary (Windows)
+        if: matrix.platform == 'windows-latest'
+        run: |
+          cd sidecar
+          python -m PyInstaller --onefile main.py --name cf-sidecar --noconfirm
+          mkdir -p ../src-tauri/binaries
+          cp dist/cf-sidecar.exe ../src-tauri/binaries/cf-sidecar-x86_64-pc-windows-msvc.exe
+        shell: bash
+
+      - name: Smoke-test sidecar binary
+        run: |
+          cd sidecar
+          # Boot the bundled exe in the background, ping /docs, kill it.
+          python tests/smoke_bundled_sidecar.py
+        shell: bash
+
+      # Build and publish Tauri app
+      - name: Build Tauri app
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Auto-updater: ed25519 keypair signing for `latest.json` and the
+          # update bundles. Generated once with `tauri signer generate`,
+          # public key is in tauri.conf.json plugins.updater.pubkey.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # macOS signing + notarization
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # Windows EV code signing (set once SSL.com cert is purchased
+          # and tauri.conf.json bundle.windows.certificateThumbprint is
+          # populated). The cert lives in the GitHub-hosted runner's
+          # cert store via the Microsoft.Win32 store; thumbprint lookup
+          # is the bridge.
+          # WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          # WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'CF Software ${{ github.ref_name }}'
+          releaseBody: 'See CHANGELOG.md for release notes.'
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}
+          includeUpdaterJson: true

@@ -1,0 +1,21 @@
+# Normalize line endings: store LF in the repo, check out native.
+# Prevents whole-file CRLF "phantom diffs" when the macOS/Windows CI matrix
+# (.github/workflows/release.yml) or a non-Windows contributor touches files.
+* text=auto eol=lf
+
+# Windows-only scripts want CRLF on checkout
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# Binary assets — never normalize or diff
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.icns binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary

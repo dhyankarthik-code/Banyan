@@ -1,0 +1,303 @@
+/* ============================================================
+   CF Software — Global Resets + Atmosphere
+   ============================================================ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  /* Chrome (nav, buttons, drag strips) is non-selectable by default; content
+     surfaces opt back in with .cf-selectable so users can copy answers,
+     transcripts, and summaries. */
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.cf-selectable,
+.cf-selectable * {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: auto;
+}
+
+.cf-selectable ::selection {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+html {
+  font-family: var(--font-sans);
+  font-feature-settings: "kern" 1, "liga" 1, "calt" 1, "ss01" 1;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  color-scheme: dark;
+}
+
+body {
+  background: var(--bg-base);
+  color: var(--ink);
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+}
+
+/* Clear root backgrounds to allow transparency */
+#root {
+  position: relative;
+  background: var(--bg-base);
+}
+
+/* Focus rings — visible, but quiet. Coral instead of OS blue. */
+:focus {
+  outline: none;
+}
+:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Buttons reset */
+button {
+  font: inherit;
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+
+/* Inputs reset */
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  outline: 0;
+}
+
+/* Scrollbar — minimal */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--line-bright);
+}
+
+/* Selection */
+::selection {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+
+/* Reduce-motion respect */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+/* Reusable atoms — used by Settings/LiveSession/Onboarding alike. */
+
+.cf-rule {
+  height: 1px;
+  background: var(--line);
+  width: 100%;
+}
+
+.cf-rule-soft {
+  height: 1px;
+  background: var(--line-soft);
+  width: 100%;
+}
+
+.cf-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--track-normal);
+}
+
+.cf-mono-caps {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  text-transform: uppercase;
+  letter-spacing: var(--track-mono-cap);
+  color: var(--ink-dim);
+  font-weight: 500;
+}
+
+.cf-serif {
+  font-family: var(--font-serif);
+  font-feature-settings: "lnum" 1;
+}
+
+/* Buttons — primary, ghost, link */
+.cf-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  padding: 10px 16px;
+  font-size: var(--text-sm);
+  font-weight: 500;
+  letter-spacing: var(--track-snug);
+  border-radius: var(--radius-md);
+  transition:
+    background var(--d-fast) var(--ease-out),
+    color var(--d-fast) var(--ease-out),
+    border-color var(--d-fast) var(--ease-out),
+    transform var(--d-fast) var(--ease-out);
+  will-change: transform;
+}
+.cf-btn:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+.cf-btn--primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+.cf-btn--primary:hover:not(:disabled) {
+  background: var(--accent-bright);
+}
+.cf-btn--primary:disabled {
+  background: var(--line);
+  color: var(--ink-faint);
+}
+.cf-btn--ghost {
+  background: transparent;
+  color: var(--ink-muted);
+  border: 1px solid var(--line);
+}
+.cf-btn--ghost:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: var(--line-bright);
+}
+.cf-btn--link {
+  background: transparent;
+  color: var(--ink-dim);
+  padding: 6px 0;
+  font-size: var(--text-xs);
+  letter-spacing: var(--track-wide);
+  text-transform: uppercase;
+  font-weight: 500;
+}
+.cf-btn--link:hover:not(:disabled) {
+  color: var(--ink-muted);
+}
+.cf-btn--danger {
+  background: transparent;
+  color: var(--bad);
+  border: 1px solid var(--bad-soft);
+}
+.cf-btn--danger:hover:not(:disabled) {
+  border-color: var(--bad);
+}
+
+/* Inputs */
+.cf-input {
+  width: 100%;
+  padding: 12px 14px;
+  font-size: var(--text-base);
+  font-family: var(--font-mono);
+  background: var(--bg-input);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  transition: border-color var(--d-fast) var(--ease-out);
+}
+.cf-input:focus-visible {
+  border-color: var(--accent);
+  outline: none;
+}
+.cf-input::placeholder {
+  color: var(--ink-faint);
+}
+
+/* Pill — quiet by default. The dot is the only colour that ever appears;
+   border + text stay neutral so the pill row never competes with the accent. */
+.cf-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 10px 3px 8px;
+  border: 1px solid var(--line-soft);
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 500;
+  letter-spacing: var(--track-mono-cap);
+  text-transform: uppercase;
+  color: var(--ink-dim);
+  background: transparent;
+  transition: border-color var(--d-fast) var(--ease-out), color var(--d-fast) var(--ease-out);
+}
+.cf-pill:hover {
+  border-color: var(--line-bright);
+  color: var(--ink-muted);
+}
+.cf-pill[data-state="bad"] {
+  color: var(--bad);
+  border-color: oklch(66% 0.21 24 / 0.3);
+}
+
+/* Animations */
+@keyframes cf-blink {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes cf-pulse-coral {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 var(--accent-glow);
+  }
+  70% {
+    box-shadow: 0 0 0 12px oklch(74% 0.18 24 / 0);
+  }
+}
+@keyframes cf-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Tauri drag region helper */
+[data-tauri-drag-region] {
+  cursor: grab;
+}
+[data-tauri-drag-region]:active {
+  cursor: grabbing;
+}

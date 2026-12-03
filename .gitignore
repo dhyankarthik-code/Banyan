@@ -1,0 +1,36 @@
+# Tauri
+src-tauri/target/
+src-tauri/binaries/
+
+# Node
+node_modules/
+dist/
+
+# Python
+.venv/
+sidecar/__pycache__/
+sidecar/*.pyc
+sidecar/dist/
+sidecar/build/
+sidecar/*.spec
+sidecar/.venv/
+*.egg-info/
+.pytest_cache/
+__pycache__/
+
+# Misc
+.DS_Store
+.env
+.env.local
+*.log
+
+# Dev runtime artifacts (not source)
+sidecar-token.txt
+tauri-dev.pid
+*.pid
+
+# LanceDB / Kuzu data (runtime, not source)
+data/
+
+# Retrieval benchmark scratch index
+sidecar/.bench-data/
