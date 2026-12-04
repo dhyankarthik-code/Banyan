@@ -68,9 +68,9 @@
     },
     "updater": {
       "active": true,
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDYwMDk5NTg5NDFBODU5ODIKUldTQ1dhaEJpWlVKWUhibm1OODdFZ1NMU1NBM213NHNHVHZqdHkydndKQXZZMkcwMGZnRXhCTysK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEM5MDUyNzQyRTdBMUI0RDAKUldUUXRLSG5RaWNGeVFCVmRlTVlnK3NFM1I0TFArVnZTVXpnTEVpYnk2Ly9Nc08xNWZJdHB5UTIK",
       "endpoints": [
-        "https://github.com/buteforce/cf-software/releases/latest/download/latest.json"
+        "https://github.com/dhyankarthik-code/banyan-cfs/releases/latest/download/latest.json"
       ],
       "windows": {
         "installMode": "passive"
