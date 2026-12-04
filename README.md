@@ -110,6 +110,17 @@ Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). To report a s
 
 ## License
 
-[Apache License 2.0](LICENSE). The bundled fonts (Inter, JetBrains Mono, Instrument Serif) are under the SIL Open Font License; see [`src/assets/fonts/licenses/`](src/assets/fonts/licenses/).
+CF Software is **source-available** under the [Functional Source License, Version 1.1, Apache 2.0 Future License](LICENSE) (`FSL-1.1-ALv2`), a [Fair Source](https://fair.io) license.
+
+In plain terms:
+
+- ✅ **Free to use** for yourself, or inside your company or organization.
+- ✅ **Free to read, modify, and share** your changes, and to contribute back.
+- ❌ **Not allowed:** selling it, offering it as a paid product or service, or building a competing commercial product from it.
+- ⏳ **Each release becomes fully open source** (Apache 2.0) two years after it is published.
+
+The [LICENSE](LICENSE) text is the binding version; this summary isn't legal advice. To use it commercially in a way the license doesn't allow, contact Buteforce about a commercial license.
+
+The bundled fonts (Inter, JetBrains Mono, Instrument Serif) are under the SIL Open Font License; see [`src/assets/fonts/licenses/`](src/assets/fonts/licenses/).
 
 Built by Buteforce.

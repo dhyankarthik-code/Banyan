@@ -3,7 +3,7 @@ name = "cf-software"
 version = "0.1.0"
 description = "CF Software — your Obsidian vault, live on every call"
 authors = ["Buteforce"]
-license = "Apache-2.0"
+license = "FSL-1.1-ALv2"
 edition = "2021"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html

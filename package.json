@@ -1,7 +1,7 @@
 {
   "name": "cf-software",
   "private": true,
-  "license": "Apache-2.0",
+  "license": "FSL-1.1-ALv2",
   "version": "0.1.0",
   "type": "module",
   "scripts": {
