@@ -59,7 +59,7 @@ This app records and transcribes **other people's** voices. Many jurisdictions r
 ### Setup
 
 ```bash
-git clone <this repo> cf-software && cd cf-software
+git clone https://github.com/dhyankarthik-code/Banyan.git && cd Banyan
 
 # Python sidecar. The venv MUST live at the repo root: in dev, the Rust shell launches
 # the sidecar with ./.venv's Python.
