@@ -46,5 +46,5 @@ networkx==3.4.2
 
 # Config & utils
 pydantic==2.13.3
-python-dotenv==1.0.1
+python-dotenv==1.2.2
 aiofiles==24.1.0
