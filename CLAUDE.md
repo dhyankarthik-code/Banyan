@@ -33,7 +33,8 @@ React 18 frontend  ◀────── JSON messages ──────▶  si
 
 - **`audio.py`** (`AudioCapture`) — dual-source capture via the `soundcard` library: system **loopback** (the other party) + **microphone** (the user) mixed together. WASAPI on Windows, BlackHole on macOS. Surfaces typed errors (e.g. `LOOPBACK_UNAVAILABLE`, `AUDIO_START_FAILED` for disabled Stereo Mix).
 - **`transcriber.py`** (`DeepgramStreamer`) — Deepgram Flux streaming STT over WebSocket. Fires `on_partial`, `on_final`, and `on_question` (its EagerEndOfTurn VAD decides when a question is complete).
-- **`rag_engine.py`** (`CFRagEngine`) — hybrid retrieval over the vault, embeddings via local `sentence-transformers/all-MiniLM-L6-v2` (384-dim), answers via **OpenAI gpt-4.1-nano** (live) / **gpt-4.1-mini** (post-call summary, `summarize_transcript`). Switched off Groq 2026-07-14 (paid-tier reliability over Groq free-tier rate limits).
+- **`rag_engine.py`** (`CFRagEngine`) — hybrid retrieval over the vault, embeddings via local `sentence-transformers/all-MiniLM-L6-v2` (384-dim), answers via the answer model the user picked (live: `live_model`; post-call summary, `summarize_transcript`: `summary_model`, which defaults to the live model).
+- **`llm.py`** — the provider-agnostic answer client. Every provider is reached through the OpenAI chat-completions wire format (Anthropic and Gemini through their compatibility endpoints): `PROVIDERS` registry, `parse_settings`, `list_models` (filters non-chat models, picks recommendations), `LlmClient` (streaming, parameter-quirk retry), `measure_speed` (time to first token, best of 2), and `_map_error`, which turns provider failures into typed codes (`auth`, `model_not_found`, `no_credits`, `rate_limited`, `unreachable`, `bad_request`, `bad_settings`, `provider_error`, `not_configured`). The provider ids must match `src/lib/providers.ts` and the keychain allowlist in `config_store.rs`; tests on both sides enforce it.
 - **`retrieval.py`** — the stages in front of the answer model: spoken-query cleanup, BM25 lexical search (`rank_bm25`), reciprocal rank fusion, and cross-encoder reranking (`flashrank`). Added 2026-07-27 after a live test returned answers sourced from unrelated notes. Model/truncation constants there were chosen by measurement — the header documents the numbers and the tradeoff.
 - **`vault_parser.py`** (`ObsidianVaultParser`) — reads `.md` files into LlamaIndex `Document`s plus `(notes, edges)` from `[[wikilinks]]`.
 
@@ -41,7 +42,7 @@ React 18 frontend  ◀────── JSON messages ──────▶  si
 
 As of 2026-07-27 the live path is: clean the spoken query → vector (MiniLM +
 LlamaIndex `VectorStoreIndex`) and BM25 in parallel → RRF fusion → cross-encoder
-rerank → confidence gate → one OpenAI synthesis call. See `retrieval.py`.
+rerank → confidence gate → one answer-model call. See `retrieval.py`.
 
 There is still **no graph store**. The old Kuzu-graph + hybrid implementation
 (`graph_index.py`, `hybrid_retriever.py`, their tests, and `benchmark_hybrid.py`)
@@ -52,7 +53,7 @@ was **deleted 2026-07-05** along with the never-imported
 
 **The engine can now abstain.** When the best reranked chunk scores below
 `ABSTAIN_RERANK_FLOOR`, `stream_answer` yields a fixed "not in your vault"
-message and never calls OpenAI. That is a feature, not a failure path — the
+message and never calls the answer model. That is a feature, not a failure path — the
 2026-07-27 live test showed a forced answer from weak context is worse than
 an honest miss. Lower the floor only against measured examples.
 
@@ -65,7 +66,7 @@ Retrieval (hybrid + rerank)  : ~230ms  (measured 2026-07-27, warm)
   ├─ query embed + ANN       : ~190ms
   ├─ BM25 over 627 chunks    : ~7ms
   └─ cross-encoder rerank    : ~86ms
-OpenAI gpt-4.1-nano TTFT     : ~650-750ms (measured 2026-07-14)
+Answer model TTFT           : provider-dependent (gpt-4.1-nano: ~650-750ms, 2026-07-14)
 React render                 : ~5ms
 ─────────────────────────────────────────
 Current                      : ~990-1290ms — OVER the 800ms target
@@ -73,7 +74,7 @@ Current                      : ~990-1290ms — OVER the 800ms target
 
 The 2026-07-27 retrieval upgrade added **+66ms** over the old vector-only
 path (163ms → 229ms warm) and fixed answers being synthesised from unrelated
-notes. Retrieval is NOT the bottleneck — the OpenAI TTFT is. The planned way
+notes. Retrieval is NOT the bottleneck — the answer model's TTFT is. The planned way
 back under budget is Deepgram Flux `EagerEndOfTurn` speculative generation
 (start generating on Flux's early end-of-turn signal), which hides 100-300ms
 without changing providers.
@@ -84,12 +85,15 @@ on real 512-token chunks. `retrieval.py` documents the measurements; re-measure
 before changing `RERANK_MODEL_ID`, `RERANK_TEXT_CHARS`, or `RERANK_POOL`.
 Set `CF_RERANK=off` to disable reranking on slow hardware.
 
-⚠️ The 2026-07-14 Groq→OpenAI swap traded TTFT (~50-70ms → ~650-750ms) for
-paid-tier reliability (Groq free tier rate-limited real sessions). That tradeoff was
-accepted deliberately. Keep the live path on the FASTEST OpenAI model
-(gpt-4.1-nano) and flag any change that adds further latency. If live answers
-feel too slow, the discussed fallback is: Groq for live answers, OpenAI for
-summaries.
+⚠️ Since 2026-12-05 the user picks the answer model (any provider, cloud or
+local), so TTFT is theirs to trade. The app's job is to make the trade visible:
+onboarding and Settings run a speed test (`test_model`, time to first token,
+best of 2) and label the result (≤700ms fast enough for live answers, ≤1500ms
+usable, slower flagged). Keep the live path a single streamed call and flag
+any change that adds latency in front of it. History: 2026-07-14 moved Groq →
+OpenAI (~50-70ms → ~650-750ms TTFT) for paid-tier reliability; OpenAI later
+retired gpt-4.1-nano (and shuts gpt-4.1-mini down 2027-01-14), so configs
+from before the picker migrate to `gpt-6-luna`, OpenAI's named successor.
 
 ## Commands
 
@@ -146,7 +150,11 @@ All JSON over `ws://127.0.0.1:8765/ws`. Defined in `sidecar/main.py`; mirror any
 { "type": "manual_question", "text": "..." }        // ask without speaking
 { "type": "set_vault_path", "path": "..." }         // forces re-index next session
 { "type": "set_audio_device", "device": "..." }
-{ "type": "set_deepgram_key" | "set_openai_key", "key": "..." }
+{ "type": "set_deepgram_key", "key": "..." }
+{ "type": "set_llm_config", "provider", "base_url", "api_key", "live_model", "summary_model" }  // builds the answer client; a bad config replies error LLM_CONFIG
+{ "type": "list_models", "request_id", ...llm config }   // live model list for the picker
+{ "type": "test_model", "request_id", ...llm config }    // speed test; never touches the live client
+{ "type": "validate_keys", "deepgram": "..." }           // Deepgram only; the answer model is checked by list_models / test_model
 { "type": "vault_stats", "path": "..." }              // authoritative index stats for the Vault browser
 { "type": "vault_tree", "path": "..." }                // folder/notes tree for the Vault browser (sidecar-side walk)
 { "type": "prepare_index" }                            // proactively build the index (post-onboarding) so start_session doesn't wait
@@ -166,13 +174,19 @@ All JSON over `ws://127.0.0.1:8765/ws`. Defined in `sidecar/main.py`; mirror any
 { "type": "vault_tree", "vault_path", "ok": bool, "folders": [{ "name", "notes": ["a.md", ...] }] }
 { "type": "audio_devices", "devices": [{ "index", "name", "channels", "sample_rate", "loopback": bool }] }
 { "type": "summary_started" } / { "type": "session_summary", "summary", "transcript", "utterances" }
-{ "type": "error", "code": "AUDIO_START_FAILED" | "NO_VAULT_PATH" | ..., "message": "..." }
+{ "type": "keys_validated", "deepgram": "valid" | "invalid" | "missing" | "error", "deepgram_code" }
+{ "type": "models_listed", "request_id", "ok": true, "models": [{ "id", "label" }], "recommended": { "live", "summary" } }
+{ "type": "model_tested", "request_id", "ok": true, "ttft_ms", "total_ms" }
+// list_models / test_model failures: { "type", "request_id", "ok": false, "error_code", "message" }
+{ "type": "error", "code": "AUDIO_START_FAILED" | "NO_VAULT_PATH" | "LLM_CONFIG" | ..., "message": "..." }
+{ "type": "error", "code": "LLM_ERROR", "reason": "<llm.py error code>", "message": "..." }  // live answer or summary failed
 ```
 
 ## Config & Secrets
 
 - Non-secret config (vault path, audio device): JSON via Rust `config_store.rs` (`load_config`/`save_config` commands).
-- API keys (Deepgram, OpenAI): **OS keychain** via `config_store::{set,get,delete}_secret` Tauri commands — never in config.json. The sidecar reads them from env (`DEEPGRAM_API_KEY`, `OPENAI_API_KEY`) or via `set_*_key` messages. (`groq_api_key` is a legacy keychain slot kept only for cleanup.)
+- Non-secret answer-model config (`llm_provider`, `llm_base_url`, `llm_live_model`, `llm_summary_model`) lives in the same JSON.
+- API keys: **OS keychain** via `config_store::{set,get,delete}_secret` Tauri commands — never in config.json. Slots: `deepgram_api_key` plus one `{provider}_api_key` per answer provider, so switching provider keeps the other keys; `validate_secret_name` rejects anything else. Reset wipes every slot. The app sends keys with `set_deepgram_key` / `set_llm_config`; standalone runs read `DEEPGRAM_API_KEY` and `CF_LLM_*` (see `.env.example`).
 
 ## Overlay Design System
 
@@ -193,4 +207,4 @@ Frontend components live in `src/components/`: `Overlay.tsx` (answer panel), `Li
 
 - Overlay window (`label: "overlay"`) must never steal focus from the call window (`focus: false`) and must stay excluded from capture in production.
 - If the sidecar crashes, the Rust side logs `Terminated` — never let failures pass silently; surface a typed `error` event to the UI.
-- The overlay LLM is OpenAI gpt-4.1-nano (2026-07-14 provider decision — don't change providers or models without a maintainer's sign-off; latency is still the product). Don't use Neo4j (JVM), don't use a browser extension (can't capture desktop-app system audio), don't store secrets in config.json.
+- The answer model is the user's choice; don't hard-code a provider or model into the live path. Latency is still the product: keep the speed test honest and the live path a single streamed call. Don't use Neo4j (JVM), don't use a browser extension (can't capture desktop-app system audio), don't store secrets in config.json.

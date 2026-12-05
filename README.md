@@ -12,13 +12,13 @@ CF Software is a desktop app that listens to your calls (Zoom, Meet, Teams, or a
 Tauri 2 (Rust shell) ──spawns──▶ Python sidecar (FastAPI)
         │                           audio → speech-to-text → retrieval → answer
         ▼                                  │            │              │
-React 18 UI  ◀── WebSocket (127.0.0.1) ──┘     Deepgram      your vault      OpenAI
+React 18 UI  ◀── WebSocket (127.0.0.1) ──┘     Deepgram      your vault   the model you pick
 ```
 
 1. **Audio.** The app captures system audio (the other person) and your microphone together. It uses WASAPI loopback on Windows and BlackHole on macOS.
 2. **Speech-to-text.** Audio streams to Deepgram Flux. Its end-of-turn detection decides when a question is finished.
 3. **Retrieval.** Your vault is indexed locally (MiniLM embeddings plus BM25). Each question goes through hybrid search, rank fusion, and a local cross-encoder reranker. Weak matches make it abstain.
-4. **Answer.** The best-matching chunks go to OpenAI `gpt-4.1-nano`, and the answer streams into the overlay. After the call, `gpt-4.1-mini` writes a summary.
+4. **Answer.** The best-matching chunks go to the answer model you choose, and the answer streams into the overlay. After the call, the same model (or a second one you pick) writes a summary. Any OpenAI-compatible provider works: OpenAI, Anthropic, Gemini, Groq, OpenRouter, Mistral, DeepSeek and xAI in the cloud, Ollama or LM Studio on your own machine, or any custom server.
 
 The full architecture, the WebSocket protocol, and the latency budget are in [CLAUDE.md](CLAUDE.md).
 
@@ -30,12 +30,14 @@ CF Software is local-first, **not** fully offline. Be clear about this before yo
 |---|---|
 | Your vault files and the search index | Stay on your machine. |
 | Call audio (both sides) | Streamed to **Deepgram** for transcription. |
-| The detected question and the few most relevant note excerpts | Sent to **OpenAI** to write the answer. |
-| The full call transcript, at the end of the session | Sent to **OpenAI** to write the summary. |
+| The detected question and the few most relevant note excerpts | Sent to **the answer model you choose** to write the answer. |
+| The full call transcript, at the end of the session | Sent to **the answer model you choose** to write the summary. |
 | Session history | Stored locally in SQLite. |
 | API keys | Stored in your OS keychain, never in plain-text config. |
 | Model downloads | On first use, the embedding and reranker models are downloaded from Hugging Face. |
 | Update checks | Release builds ask GitHub Releases for a signed update manifest. |
+
+If you pick Ollama or LM Studio, questions, excerpts and transcripts stay on your machine too; only the audio still goes to Deepgram.
 
 No data goes to the CF Software authors. There is no telemetry.
 
@@ -50,7 +52,8 @@ This app records and transcribes **other people's** voices. Many jurisdictions r
 - **Node.js 20+**
 - **Python 3.11**
 - **Rust (stable)** and the [Tauri 2 prerequisites](https://tauri.app/start/prerequisites/) for your OS. On Windows that means the Visual Studio 2022 Build Tools with the "Desktop development with C++" workload.
-- A **Deepgram** API key ([console.deepgram.com](https://console.deepgram.com)) and an **OpenAI** API key ([platform.openai.com](https://platform.openai.com/api-keys)).
+- A **Deepgram** API key ([console.deepgram.com](https://console.deepgram.com)).
+- An **answer model**: an API key for any supported cloud provider, or [Ollama](https://ollama.com/download) / [LM Studio](https://lmstudio.ai) running locally. Onboarding lists the models your key can use and times how fast the one you pick answers.
 - **System-audio capture:**
   - *Windows:* works through WASAPI loopback. If capture fails, enable **Stereo Mix**: Sound settings → More sound settings → Recording → right-click → Show Disabled Devices.
   - *macOS:* install [BlackHole](https://github.com/ExistentialAudio/BlackHole) and route call audio through it.
@@ -80,7 +83,7 @@ npm run tauri dev           # full app: Vite + Rust shell + sidecar
 .\scripts\dev.ps1
 ```
 
-On first launch, onboarding asks for your vault folder, your API keys, and an audio device. The first index build downloads the embedding model (~80 MB). The sidecar takes 20–30 s to start the first time because torch is slow to import.
+On first launch, onboarding asks for your vault folder, your Deepgram key, your answer model, and an audio device. The first index build downloads the embedding model (~80 MB). The sidecar takes 20–30 s to start the first time because torch is slow to import.
 
 ### Tests
 

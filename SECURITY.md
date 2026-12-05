@@ -17,4 +17,4 @@ These areas matter most:
 - **Secret handling.** API keys must stay in the OS keychain and must never be logged or written to disk in plain text.
 - **The update channel.** Update manifests are signature-checked against the public key in `src-tauri/tauri.conf.json`.
 
-Out of scope: problems in third-party services (Deepgram, OpenAI), and attacks that need an attacker who already controls your user account.
+Out of scope: problems in third-party services (Deepgram, the answer-model provider you choose), and attacks that need an attacker who already controls your user account.
