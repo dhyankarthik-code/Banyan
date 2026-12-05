@@ -548,12 +548,12 @@ export default function App() {
 
   const handleOnboardingComplete = useCallback(
     async (next: AppConfig) => {
+      configSentRef.current = false;
       try {
         await setConfig(next);
       } catch (err) {
         console.error("[app] onboarding save failed:", err);
       }
-      configSentRef.current = false;
       setPage("home");
       setShowShell(false);
     },
