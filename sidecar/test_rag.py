@@ -5,16 +5,21 @@ import sys
 # Ensure sidecar is in path
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
+from llm import LlmClient, parse_settings
 from rag_engine import CFRagEngine
 
 async def test():
-    # Make sure we have the OpenAI key
-    openai_key = os.getenv("OPENAI_API_KEY")
-    if not openai_key:
-        print("Set OPENAI_API_KEY environment variable first")
+    api_key = os.getenv("CF_LLM_API_KEY") or os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        print("Set CF_LLM_API_KEY (and CF_LLM_PROVIDER / CF_LLM_LIVE_MODEL) first")
         return
 
-    engine = CFRagEngine(openai_api_key=openai_key)
+    engine = CFRagEngine(llm=LlmClient(parse_settings({
+        "provider": os.getenv("CF_LLM_PROVIDER", "openai"),
+        "base_url": os.getenv("CF_LLM_BASE_URL", ""),
+        "api_key": api_key,
+        "live_model": os.getenv("CF_LLM_LIVE_MODEL", "gpt-6-luna"),
+    })))
 
     print("Loading the persisted index and executing test query...")
 

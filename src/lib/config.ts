@@ -1,14 +1,6 @@
 /**
  * CF Software config persistence.
  *
- * Two surfaces, mirroring the Rust side:
- *   - Non-secret config (vault path, audio device, onboarded flag) is
- *     stored as JSON in `app_config_dir/config.json`. Read/written via
- *     the Tauri commands `load_config` / `save_config`.
- *   - Secrets (API keys) live in the OS keystore via the Tauri
- *     commands `set_secret` / `get_secret` / `delete_secret`. Never
- *     written to localStorage or to disk by us.
- *
  * Old localStorage state (`cf-software:config:v1`) is migrated once on
  * first read after upgrade — keys lift into the keystore, the rest
  * goes into the JSON file, and the localStorage entry is cleared.
@@ -16,11 +8,23 @@
 
 import { invoke, isTauri } from "@tauri-apps/api/core";
 
+import {
+  PROVIDERS,
+  isProviderId,
+  providerSpec,
+  secretName,
+  type ProviderId,
+} from "./providers";
+
 const LEGACY_STORAGE_KEY = "cf-software:config:v1";
 const SECRET_DEEPGRAM = "deepgram_api_key";
-const SECRET_OPENAI = "openai_api_key";
-// Legacy Groq-era slot (pre-2026-07-14) — only referenced for cleanup.
-const SECRET_GROQ = "groq_api_key";
+
+/**
+ * Configs saved before the model picker always answered with OpenAI's
+ * gpt-4.1-nano (retired 2026-10-23) and summarised with gpt-4.1-mini (shut
+ * down 2027-01-14). gpt-6-luna is OpenAI's named successor.
+ */
+const PRE_PICKER_MODEL = "gpt-6-luna";
 
 /**
  * Sentinel `audioDevice` value meaning "capture the default microphone".
@@ -41,12 +45,20 @@ export function isMicrophoneSource(audioDevice: string): boolean {
  */
 export const DEFAULT_LANGUAGE = "multi";
 
+export interface LlmConfig {
+  provider: ProviderId;
+  baseUrl: string;
+  apiKey: string;
+  liveModel: string;
+  summaryModel: string;
+}
+
 export interface AppConfig {
   vaultPath: string;
   audioDevice: string;
   language: string;
   deepgramApiKey: string;
-  openaiApiKey: string;
+  llm: LlmConfig;
   onboarded: boolean;
 }
 
@@ -54,17 +66,76 @@ interface PersistedConfig {
   vault_path: string;
   audio_device: string;
   language: string;
+  llm_provider?: string;
+  llm_base_url?: string;
+  llm_live_model?: string;
+  llm_summary_model?: string;
   onboarded: boolean;
 }
+
+export const EMPTY_LLM: LlmConfig = {
+  provider: "openai",
+  baseUrl: "",
+  apiKey: "",
+  liveModel: "",
+  summaryModel: "",
+};
 
 export const EMPTY_CONFIG: AppConfig = {
   vaultPath: "",
   audioDevice: "",
   language: DEFAULT_LANGUAGE,
   deepgramApiKey: "",
-  openaiApiKey: "",
+  llm: EMPTY_LLM,
   onboarded: false,
 };
+
+export function effectiveBaseUrl(llm: LlmConfig): string {
+  return llm.baseUrl.trim() || providerSpec(llm.provider).defaultBaseUrl;
+}
+
+export function canReachProvider(llm: LlmConfig): boolean {
+  const kind = providerSpec(llm.provider).kind;
+  if (kind === "cloud") return Boolean(llm.apiKey.trim());
+  return /^https?:\/\/\S+/.test(effectiveBaseUrl(llm));
+}
+
+export function isLlmReady(llm: LlmConfig): boolean {
+  return canReachProvider(llm) && Boolean(llm.liveModel.trim());
+}
+
+export function llmWireFields(llm: LlmConfig) {
+  return {
+    provider: llm.provider,
+    base_url: providerSpec(llm.provider).kind === "cloud" ? "" : llm.baseUrl.trim(),
+    api_key: llm.apiKey.trim(),
+    live_model: llm.liveModel.trim(),
+    summary_model: llm.summaryModel.trim(),
+  };
+}
+
+export async function loadProviderKey(provider: ProviderId): Promise<string> {
+  if (!isTauri()) return "";
+  return (
+    (await invoke<string | null>("get_secret", { name: secretName(provider) }).catch(
+      () => null,
+    )) ?? ""
+  );
+}
+
+function llmFromPersisted(persisted: PersistedConfig | null): Omit<LlmConfig, "apiKey"> {
+  const provider = persisted?.llm_provider ?? "";
+  if (isProviderId(provider)) {
+    return {
+      provider,
+      baseUrl: persisted?.llm_base_url ?? "",
+      liveModel: persisted?.llm_live_model ?? "",
+      summaryModel: persisted?.llm_summary_model ?? "",
+    };
+  }
+  const model = persisted?.onboarded ? PRE_PICKER_MODEL : "";
+  return { ...EMPTY_LLM, liveModel: model, summaryModel: model };
+}
 
 /**
  * Pull config + secrets from their respective stores. On first run
@@ -82,13 +153,14 @@ export async function loadConfig(): Promise<AppConfig> {
     (await invoke<string | null>("get_secret", { name: SECRET_DEEPGRAM }).catch(
       () => null,
     )) ?? "";
-  const openaiApiKey =
-    (await invoke<string | null>("get_secret", { name: SECRET_OPENAI }).catch(
-      () => null,
-    )) ?? "";
+  const llmBase = llmFromPersisted(persisted);
+  const llm: LlmConfig = {
+    ...llmBase,
+    apiKey: await loadProviderKey(llmBase.provider),
+  };
 
   if (!persisted) {
-    return { ...EMPTY_CONFIG, deepgramApiKey, openaiApiKey };
+    return { ...EMPTY_CONFIG, deepgramApiKey, llm };
   }
   return {
     vaultPath: persisted.vault_path,
@@ -96,7 +168,7 @@ export async function loadConfig(): Promise<AppConfig> {
     language: persisted.language || DEFAULT_LANGUAGE,
     onboarded: persisted.onboarded,
     deepgramApiKey,
-    openaiApiKey,
+    llm,
   };
 }
 
@@ -107,6 +179,10 @@ export async function saveConfig(config: AppConfig): Promise<void> {
     vault_path: config.vaultPath,
     audio_device: config.audioDevice,
     language: config.language || DEFAULT_LANGUAGE,
+    llm_provider: config.llm.provider,
+    llm_base_url: config.llm.baseUrl.trim(),
+    llm_live_model: config.llm.liveModel.trim(),
+    llm_summary_model: config.llm.summaryModel.trim(),
     onboarded: config.onboarded,
   };
   await invoke("save_config", { config: persisted });
@@ -120,13 +196,12 @@ export async function saveConfig(config: AppConfig): Promise<void> {
     await invoke("delete_secret", { name: SECRET_DEEPGRAM }).catch(() => {});
   }
 
-  if (config.openaiApiKey) {
-    await invoke("set_secret", {
-      name: SECRET_OPENAI,
-      value: config.openaiApiKey,
-    });
+  const llmSecret = secretName(config.llm.provider);
+  const llmKey = config.llm.apiKey.trim();
+  if (llmKey) {
+    await invoke("set_secret", { name: llmSecret, value: llmKey });
   } else {
-    await invoke("delete_secret", { name: SECRET_OPENAI }).catch(() => {});
+    await invoke("delete_secret", { name: llmSecret }).catch(() => {});
   }
 }
 
@@ -142,16 +217,18 @@ export async function clearConfig(): Promise<void> {
     },
   }).catch(() => {});
   await invoke("delete_secret", { name: SECRET_DEEPGRAM }).catch(() => {});
-  await invoke("delete_secret", { name: SECRET_OPENAI }).catch(() => {});
-  // Legacy Groq-era entry — clear it too so a wipe really wipes everything.
-  await invoke("delete_secret", { name: SECRET_GROQ }).catch(() => {});
+  await Promise.all(
+    PROVIDERS.map((p) =>
+      invoke("delete_secret", { name: secretName(p.id) }).catch(() => {}),
+    ),
+  );
 }
 
 export function isConfigComplete(config: AppConfig): boolean {
   return Boolean(
     config.vaultPath &&
       config.deepgramApiKey &&
-      config.openaiApiKey &&
+      isLlmReady(config.llm) &&
       config.onboarded,
   );
 }
@@ -168,7 +245,7 @@ async function migrateLegacyIfNeeded(): Promise<void> {
   if (!raw) return;
   try {
     const parsed = JSON.parse(raw) as Partial<AppConfig>;
-    const migrated: AppConfig = { ...EMPTY_CONFIG, ...parsed };
+    const migrated: AppConfig = { ...EMPTY_CONFIG, ...parsed, llm: EMPTY_LLM };
     await saveConfig(migrated);
     window.localStorage.removeItem(LEGACY_STORAGE_KEY);
   } catch {

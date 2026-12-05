@@ -97,6 +97,17 @@ export const Icon = {
       <path d="M12 7v5l3 2" />
     </svg>
   ),
+  external: (p: IconProps) => (
+    <svg {...base} {...p}>
+      <path d="M14 4h6v6M20 4l-9 9" />
+      <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+    </svg>
+  ),
+  chevron: (p: IconProps) => (
+    <svg {...base} {...p}>
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  ),
 };
 
 export type IconName = keyof typeof Icon;

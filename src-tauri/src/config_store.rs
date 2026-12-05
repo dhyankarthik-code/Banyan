@@ -1,10 +1,5 @@
 //! Persistent storage for CF Software user state.
 //!
-//! Two surfaces:
-//!
-//!   - **Non-secret config** (vault path, audio device, onboarded flag)
-//!     lives as plain JSON at `app_config_dir/config.json`. Debuggable,
-//!     deletable, easy to back up.
 //!   - **Secrets** (API keys) live in the OS-native keystore via the
 //!     `keyring` crate — Windows Credential Manager, macOS Keychain,
 //!     Linux Secret Service. Never written to disk by us.
@@ -22,9 +17,19 @@ use thiserror::Error;
 const KEYRING_SERVICE: &str = "com.buteforce.cf-software";
 const CONFIG_FILENAME: &str = "config.json";
 const SECRET_DEEPGRAM: &str = "deepgram_api_key";
-const SECRET_OPENAI: &str = "openai_api_key";
-// Legacy Groq-era entry. Still accepted so `clearConfig` can delete it.
-const SECRET_GROQ: &str = "groq_api_key";
+const LLM_PROVIDERS: [&str; 11] = [
+    "openai",
+    "anthropic",
+    "gemini",
+    "groq",
+    "openrouter",
+    "mistral",
+    "deepseek",
+    "xai",
+    "ollama",
+    "lmstudio",
+    "custom",
+];
 
 #[derive(Debug, Error)]
 pub enum ConfigError {
@@ -65,6 +70,14 @@ pub struct AppConfig {
     /// (serde default); the JS side maps empty → the default ("multi").
     #[serde(default)]
     pub language: String,
+    #[serde(default)]
+    pub llm_provider: String,
+    #[serde(default)]
+    pub llm_base_url: String,
+    #[serde(default)]
+    pub llm_live_model: String,
+    #[serde(default)]
+    pub llm_summary_model: String,
     #[serde(default)]
     pub onboarded: bool,
 }
@@ -123,9 +136,13 @@ pub fn delete_secret(name: &str) -> Result<(), ConfigError> {
 }
 
 fn validate_secret_name(name: &str) -> Result<(), ConfigError> {
-    match name {
-        SECRET_DEEPGRAM | SECRET_OPENAI | SECRET_GROQ => Ok(()),
-        _ => Err(ConfigError::InvalidSecretName),
+    let is_provider_key = name
+        .strip_suffix("_api_key")
+        .is_some_and(|id| LLM_PROVIDERS.contains(&id));
+    if name == SECRET_DEEPGRAM || is_provider_key {
+        Ok(())
+    } else {
+        Err(ConfigError::InvalidSecretName)
     }
 }
 
@@ -145,20 +162,45 @@ pub fn data_dir(app: &AppHandle) -> Result<PathBuf, ConfigError> {
 mod tests {
     use super::*;
 
-    // These names are the contract with `src/lib/config.ts`. If the frontend
-    // asks for a name this list rejects, saving onboarding fails.
+    const UI_PROVIDERS: &str = include_str!("../../src/lib/providers.ts");
+
+    fn ui_provider_ids() -> Vec<&'static str> {
+        UI_PROVIDERS
+            .lines()
+            .filter_map(|line| line.trim().strip_prefix("id: \""))
+            .filter_map(|rest| rest.split('"').next())
+            .collect()
+    }
+
     #[test]
-    fn accepts_every_secret_name_the_frontend_uses() {
-        for name in ["deepgram_api_key", "openai_api_key", "groq_api_key"] {
-            assert!(validate_secret_name(name).is_ok(), "{name} was rejected");
+    fn accepts_a_key_slot_for_every_provider_the_ui_offers() {
+        let ids = ui_provider_ids();
+        assert_eq!(ids.len(), LLM_PROVIDERS.len(), "providers.ts lists {ids:?}");
+        for id in ids {
+            let name = format!("{id}_api_key");
+            assert!(validate_secret_name(&name).is_ok(), "{name} was rejected");
         }
+        assert!(validate_secret_name("deepgram_api_key").is_ok());
     }
 
     #[test]
     fn rejects_unknown_secret_names() {
-        assert!(matches!(
-            validate_secret_name("some_other_secret"),
-            Err(ConfigError::InvalidSecretName)
-        ));
+        for name in ["some_other_secret", "skynet_api_key", "_api_key", "openai"] {
+            assert!(
+                matches!(
+                    validate_secret_name(name),
+                    Err(ConfigError::InvalidSecretName)
+                ),
+                "{name} was accepted"
+            );
+        }
+    }
+
+    #[test]
+    fn configs_written_before_the_model_picker_still_load() {
+        let old = r#"{"vault_path":"C:/v","audio_device":"","language":"multi","onboarded":true}"#;
+        let cfg: AppConfig = serde_json::from_str(old).unwrap();
+        assert!(cfg.onboarded);
+        assert!(cfg.llm_provider.is_empty() && cfg.llm_live_model.is_empty());
     }
 }

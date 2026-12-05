@@ -14,7 +14,13 @@ import VaultView from "./components/shell/VaultView";
 import SettingsView from "./components/shell/SettingsView";
 import { useWebSocket } from "./hooks/useWebSocket";
 import { useConfig } from "./hooks/useConfig";
-import { AppConfig, isConfigComplete, DEFAULT_LANGUAGE } from "./lib/config";
+import { useProviderProbe } from "./hooks/useProviderProbe";
+import {
+  AppConfig,
+  isConfigComplete,
+  llmWireFields,
+  type LlmConfig,
+} from "./lib/config";
 import {
   toAudioDevices,
   toMeetingSummary,
@@ -71,10 +77,11 @@ interface AudioStatus {
 }
 
 export default function App() {
-  const { config, setConfig, ready: configReady } = useConfig();
+  const { config, setConfig, resetConfig, ready: configReady } = useConfig();
   const [sidecarUrl, setSidecarUrl] = useState<string | null>(null);
   const { messageTick, drainMessages, sendMessage, connected } =
     useWebSocket(sidecarUrl);
+  const { listModels, testModel, settleProbe } = useProviderProbe(connected, sendMessage);
 
   const [overlayState, setOverlayState] = useState<OverlayState>("idle");
   const [answerTokens, setAnswerTokens] = useState<string[]>([]);
@@ -239,7 +246,7 @@ export default function App() {
     sendMessage({ type: "set_audio_device", device: config.audioDevice });
     sendMessage({ type: "set_language", language: config.language });
     sendMessage({ type: "set_deepgram_key", key: config.deepgramApiKey });
-    sendMessage({ type: "set_openai_key", key: config.openaiApiKey });
+    sendMessage({ type: "set_llm_config", ...llmWireFields(config.llm) });
     configSentRef.current = true;
     // Build the index NOW (post-onboarding / on connect) so the first session
     // doesn't stall on a 20-30s embed before a call. Sidecar no-ops if the
@@ -443,6 +450,10 @@ export default function App() {
           resolve?.(toKeyValidation(msg as unknown as KeysValidatedRaw));
           break;
         }
+        case "models_listed":
+        case "model_tested":
+          settleProbe(msg as Record<string, unknown>);
+          break;
         case "audio_device_selected":
           if (typeof msg.device === "string") {
             setAudioStatus({
@@ -486,7 +497,7 @@ export default function App() {
     // completeness. sessionActive is intentionally NOT a dep — the drain loop
     // reads it via sessionActiveRef so a session toggle doesn't re-run this
     // effect (the queue would already be empty, but the re-run is noise).
-  }, [messageTick, drainMessages, clearThinkingTimer, clearSummaryTimeout]);
+  }, [messageTick, drainMessages, clearThinkingTimer, clearSummaryTimeout, settleProbe]);
 
   const handleStart = useCallback(() => {
     sendMessage({ type: "start_session" });
@@ -562,14 +573,7 @@ export default function App() {
 
   const handleReset = useCallback(async () => {
     try {
-      await setConfig({
-        vaultPath: "",
-        audioDevice: "",
-        language: DEFAULT_LANGUAGE,
-        deepgramApiKey: "",
-        openaiApiKey: "",
-        onboarded: false,
-      });
+      await resetConfig();
     } catch (err) {
       console.error("[app] reset save failed:", err);
     }
@@ -577,7 +581,7 @@ export default function App() {
     setShowShell(false);
     setPage("home");
     configSentRef.current = false;
-  }, [setConfig]);
+  }, [resetConfig]);
 
   // ---- Shell navigation ----
   const navigate = useCallback(
@@ -620,6 +624,14 @@ export default function App() {
     window.setTimeout(() => setReindexing(false), 1500);
   }, [sessionActive, connected, config.vaultPath, sendMessage]);
 
+  const handleLlmChange = useCallback(
+    async (llm: LlmConfig) => {
+      sendMessage({ type: "set_llm_config", ...llmWireFields(llm) });
+      await setConfig({ ...config, llm });
+    },
+    [config, setConfig, sendMessage],
+  );
+
   const handleLanguageChange = useCallback(
     (language: string) => {
       // Tell the sidecar now (takes effect on the next session start) and
@@ -651,18 +663,14 @@ export default function App() {
     [sendMessage],
   );
 
-  // Onboarding Keys step: round-trip the entered keys through the sidecar's
-  // real auth checks. Resolves null when the verdict can't be obtained
-  // (sidecar still booting, timeout) — the caller treats that as "couldn't
-  // verify", never as "invalid".
   const validateKeys = useCallback(
-    (deepgram: string, openai: string): Promise<KeyValidationVM | null> => {
+    (deepgram: string): Promise<KeyValidationVM | null> => {
       if (!connected) return Promise.resolve(null);
       return new Promise((resolve) => {
         // Settle any previous in-flight validation as unavailable.
         keysValidationResolveRef.current?.(null);
         keysValidationResolveRef.current = resolve;
-        sendMessage({ type: "validate_keys", deepgram, openai });
+        sendMessage({ type: "validate_keys", deepgram });
         window.setTimeout(() => {
           if (keysValidationResolveRef.current === resolve) {
             keysValidationResolveRef.current = null;
@@ -758,6 +766,8 @@ export default function App() {
         initial={config}
         onComplete={handleOnboardingComplete}
         onValidateKeys={validateKeys}
+        onListModels={listModels}
+        onTestModel={testModel}
         audioDevices={audioDevices}
       />
     );
@@ -859,6 +869,9 @@ export default function App() {
           onStop={handleStop}
           onReset={() => void handleReset()}
           onLanguageChange={handleLanguageChange}
+          onLlmChange={handleLlmChange}
+          onListModels={listModels}
+          onTestModel={testModel}
           onNavigate={navigate}
           lastError={lastError}
           onDismissError={() => setLastError(null)}

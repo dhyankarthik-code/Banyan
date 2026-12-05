@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AppConfig,
   EMPTY_CONFIG,
+  clearConfig,
   loadConfig,
   saveConfig,
 } from "../lib/config";
@@ -10,6 +11,7 @@ interface UseConfigReturn {
   config: AppConfig;
   setConfig: (next: AppConfig) => Promise<void>;
   patchConfig: (patch: Partial<AppConfig>) => Promise<void>;
+  resetConfig: () => Promise<void>;
   ready: boolean;
 }
 
@@ -53,5 +55,10 @@ export function useConfig(): UseConfigReturn {
     }
   }, []);
 
-  return { config, setConfig, patchConfig, ready };
+  const resetConfig = useCallback(async () => {
+    setConfigState(EMPTY_CONFIG);
+    await clearConfig();
+  }, []);
+
+  return { config, setConfig, patchConfig, resetConfig, ready };
 }

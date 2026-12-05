@@ -49,7 +49,7 @@ def reset_state() -> None:
     state.vault_path = None
     state.audio_device = None
     state.deepgram_api_key = None
-    state.openai_api_key = None
+    state.llm_client = None
     state.sidecar_token = TEST_TOKEN
     state.allow_insecure_ws = False
     state.rag_engine = None
@@ -212,13 +212,110 @@ def test_start_session_without_deepgram_key_emits_error(client: TestClient) -> N
         assert msg["code"] == "NO_DEEPGRAM_KEY"
 
 
+_GROQ_CONFIG = {
+    "provider": "groq",
+    "base_url": "",
+    "api_key": "gsk-test",
+    "live_model": "llama-3.1-8b-instant",
+    "summary_model": "",
+}
+
+
 @pytest.mark.unit
-def test_set_openai_key_updates_state(client: TestClient) -> None:
+def test_set_llm_config_builds_the_answer_client(client: TestClient) -> None:
     with _connect(client) as ws:
         _recv_json(ws)
-        ws.send_text(json.dumps({"type": "set_openai_key", "key": "sk-test"}))
+        ws.send_text(json.dumps({"type": "set_llm_config", **_GROQ_CONFIG}))
         ws.send_text(json.dumps({"type": "set_audio_device", "device": "loopback"}))
-    assert state.openai_api_key == "sk-test"
+    settings = state.llm_client.settings
+    assert settings.base_url == "https://api.groq.com/openai/v1"
+    assert settings.summary_model == "llama-3.1-8b-instant"
+
+
+@pytest.mark.unit
+def test_set_llm_config_rejects_a_bad_config_and_clears_the_client(client: TestClient) -> None:
+    with _connect(client) as ws:
+        _recv_json(ws)
+        ws.send_text(json.dumps({"type": "set_llm_config", **_GROQ_CONFIG, "api_key": ""}))
+        msg = _recv_json(ws)
+    assert msg["type"] == "error"
+    assert msg["code"] == "LLM_CONFIG"
+    assert state.llm_client is None
+
+
+@pytest.mark.unit
+def test_list_models_replies_with_models_and_recommendations(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import llm
+
+    async def fake_list(settings):
+        assert settings.provider == "groq"
+        return llm.ModelList(
+            models=[llm.ModelInfo("llama-3.1-8b-instant", "llama-3.1-8b-instant", 0)],
+            recommended_live="llama-3.1-8b-instant",
+            recommended_summary=None,
+        )
+
+    monkeypatch.setattr(llm, "list_models", fake_list)
+    with _connect(client) as ws:
+        _recv_json(ws)
+        ws.send_text(json.dumps({"type": "list_models", "request_id": 7, **_GROQ_CONFIG}))
+        msg = _recv_json(ws)
+
+    assert msg == {
+        "type": "models_listed",
+        "request_id": 7,
+        "ok": True,
+        "models": [{"id": "llama-3.1-8b-instant", "label": "llama-3.1-8b-instant"}],
+        "recommended": {"live": "llama-3.1-8b-instant", "summary": None},
+    }
+
+
+@pytest.mark.unit
+def test_list_models_reports_provider_errors_by_code(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import llm
+
+    async def rejected(_settings):
+        raise llm.LlmError("auth", "Groq rejected this key.")
+
+    monkeypatch.setattr(llm, "list_models", rejected)
+    with _connect(client) as ws:
+        _recv_json(ws)
+        ws.send_text(json.dumps({"type": "list_models", "request_id": 8, **_GROQ_CONFIG}))
+        msg = _recv_json(ws)
+
+    assert msg["ok"] is False
+    assert msg["error_code"] == "auth"
+    assert msg["request_id"] == 8
+
+
+@pytest.mark.unit
+def test_test_model_reports_first_token_latency(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import llm
+
+    async def fake_speed(_client, model):
+        assert model == "llama-3.1-8b-instant"
+        return llm.SpeedResult(ttft_ms=240, total_ms=310)
+
+    monkeypatch.setattr(llm, "measure_speed", fake_speed)
+    with _connect(client) as ws:
+        _recv_json(ws)
+        ws.send_text(json.dumps({
+            "type": "test_model", "request_id": 9,
+            "model": "llama-3.1-8b-instant", **_GROQ_CONFIG,
+        }))
+        msg = _recv_json(ws)
+
+    assert msg == {
+        "type": "model_tested", "request_id": 9, "ok": True,
+        "ttft_ms": 240, "total_ms": 310,
+    }
+    assert state.llm_client is None, "a speed test must not change the saved config"
 
 
 @pytest.mark.unit

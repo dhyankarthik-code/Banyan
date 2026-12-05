@@ -1,34 +1,43 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { isTauri } from "@tauri-apps/api/core";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { AppConfig } from "../lib/config";
-import type { AudioDeviceVM, KeyValidationVM } from "../lib/meeting";
+import type { ListModels, TestModel } from "../hooks/useProviderProbe";
+import { useSpeedTest, type SpeedState } from "../hooks/useSpeedTest";
+import { AppConfig, isLlmReady, type LlmConfig } from "../lib/config";
+import type { AudioDeviceVM, KeyValidationVM, ProviderErrorCode } from "../lib/meeting";
+import { providerSpec } from "../lib/providers";
+import AnswerModelSetup from "./AnswerModelSetup";
 
 interface OnboardingProps {
   initial: AppConfig;
   onComplete: (config: AppConfig) => void | Promise<void>;
-  /** Round-trips the entered keys through the sidecar's real auth checks.
-   * Resolves null when no verdict is available (sidecar booting, offline) —
-   * treated as "couldn't verify", never as "invalid". */
-  onValidateKeys?: (
-    deepgram: string,
-    openai: string,
-  ) => Promise<KeyValidationVM | null>;
+  onValidateKeys?: (deepgram: string) => Promise<KeyValidationVM | null>;
+  onListModels: ListModels;
+  onTestModel: TestModel;
   /** Devices enumerated by the sidecar; null while it hasn't replied (e.g.
    * still cold-booting). Null/empty falls back to the manual text field. */
   audioDevices?: AudioDeviceVM[] | null;
 }
 
-type StepId = "welcome" | "vault" | "keys" | "audio" | "test";
+type StepId = "welcome" | "vault" | "keys" | "answers" | "audio" | "test";
 
-const STEP_ORDER: StepId[] = ["welcome", "vault", "keys", "audio", "test"];
+const STEP_ORDER: StepId[] = ["welcome", "vault", "keys", "answers", "audio", "test"];
 const STEP_TITLE: Record<StepId, string> = {
   welcome: "Welcome",
   vault: "Vault",
-  keys: "Keys",
+  keys: "Transcript",
+  answers: "Answers",
   audio: "Audio",
   test: "Confirm",
 };
+
+const BLOCKING_TEST_FAILURES: ReadonlySet<ProviderErrorCode> = new Set([
+  "auth",
+  "model_not_found",
+  "no_credits",
+  "bad_settings",
+  "bad_request",
+]);
 
 /**
  * Editorial onboarding. Left rail = vertical step spine (mono index +
@@ -39,10 +48,13 @@ export default function Onboarding({
   initial,
   onComplete,
   onValidateKeys,
+  onListModels,
+  onTestModel,
   audioDevices = null,
 }: OnboardingProps) {
   const [step, setStep] = useState<StepId>("welcome");
   const [draft, setDraft] = useState<AppConfig>(initial);
+  const { speed, runSpeedTest } = useSpeedTest(onTestModel, draft.llm);
   // ---- Keys-step validation state ----
   const [verifying, setVerifying] = useState(false);
   const [keyCheck, setKeyCheck] = useState<KeyValidationVM | null>(null);
@@ -52,34 +64,46 @@ export default function Onboarding({
 
   const idx = STEP_ORDER.indexOf(step);
 
+  function goTo(target: StepId) {
+    setSkipArmed(false);
+    setStep(target);
+  }
+
   function advance() {
     if (idx < STEP_ORDER.length - 1) {
-      setStep(STEP_ORDER[idx + 1]);
+      goTo(STEP_ORDER[idx + 1]);
     } else {
       onComplete({ ...draft, onboarded: true });
     }
   }
 
+  const setLlm = useCallback((llm: LlmConfig) => {
+    setDraft((d) => ({ ...d, llm }));
+    setSkipArmed(false);
+  }, []);
+
   async function next() {
+    if (step === "answers" && !skipArmed) {
+      const result = await runSpeedTest();
+      if (result.ok) advance();
+      else if (!BLOCKING_TEST_FAILURES.has(result.code)) setSkipArmed(true);
+      return;
+    }
     // Keys step: verify against the real APIs before moving on. A rejected
     // key blocks (that's the point); an unverifiable one arms skip instead.
     if (step === "keys" && onValidateKeys && !skipArmed) {
       setVerifying(true);
       let result: KeyValidationVM | null = null;
       try {
-        result = await onValidateKeys(draft.deepgramApiKey, draft.openaiApiKey);
+        result = await onValidateKeys(draft.deepgramApiKey);
       } catch {
         result = null;
       }
       setVerifying(false);
       setKeyCheck(result);
-      if (result && result.deepgram === "valid" && result.openai === "valid") {
+      if (result?.deepgram === "valid") {
         advance();
-      } else if (
-        !result ||
-        result.deepgram === "error" ||
-        result.openai === "error"
-      ) {
+      } else if (!result || result.deepgram === "error") {
         setSkipArmed(true); // couldn't verify — inform, don't block
       }
       // invalid/missing: stay; the inline status under each field explains.
@@ -89,26 +113,32 @@ export default function Onboarding({
   }
 
   function back() {
-    if (idx > 0) setStep(STEP_ORDER[idx - 1]);
+    if (idx > 0) goTo(STEP_ORDER[idx - 1]);
   }
 
-  function setKeys(deepgram: string, openai: string) {
-    setDraft({ ...draft, deepgramApiKey: deepgram, openaiApiKey: openai });
-    // Edited keys invalidate any previous verdict.
+  function setDeepgramKey(deepgram: string) {
+    setDraft({ ...draft, deepgramApiKey: deepgram });
     setKeyCheck(null);
     setSkipArmed(false);
   }
 
+  const testing = speed.status === "running";
   const continueLabel =
     idx === STEP_ORDER.length - 1
       ? "Begin"
-      : step !== "keys"
-        ? "Continue"
-        : verifying
+      : step === "keys"
+        ? verifying
           ? "Verifying…"
           : skipArmed
             ? "Continue anyway"
-            : "Verify & continue";
+            : "Verify & continue"
+        : step === "answers"
+          ? testing
+            ? "Testing…"
+            : skipArmed
+              ? "Continue anyway"
+              : "Test & continue"
+          : "Continue";
 
   return (
     <div style={shell}>
@@ -153,10 +183,19 @@ export default function Onboarding({
           {step === "keys" && (
             <KeysStep
               deepgram={draft.deepgramApiKey}
-              openai={draft.openaiApiKey}
-              onChange={setKeys}
+              onChange={setDeepgramKey}
               check={keyCheck}
               verifying={verifying}
+              skipArmed={skipArmed}
+            />
+          )}
+          {step === "answers" && (
+            <AnswersStep
+              llm={draft.llm}
+              onChange={setLlm}
+              listModels={onListModels}
+              speed={speed}
+              onTestSpeed={() => void runSpeedTest()}
               skipArmed={skipArmed}
             />
           )}
@@ -182,7 +221,7 @@ export default function Onboarding({
           <button
             className="cf-btn cf-btn--primary"
             onClick={() => void next()}
-            disabled={!isStepComplete(step, draft) || verifying}
+            disabled={!isStepComplete(step, draft) || verifying || testing}
           >
             {continueLabel}
           </button>
@@ -199,7 +238,9 @@ function isStepComplete(step: StepId, draft: AppConfig): boolean {
     case "vault":
       return Boolean(draft.vaultPath);
     case "keys":
-      return Boolean(draft.deepgramApiKey && draft.openaiApiKey);
+      return Boolean(draft.deepgramApiKey);
+    case "answers":
+      return isLlmReady(draft.llm);
     case "audio":
       return true;
     case "test":
@@ -306,30 +347,27 @@ function keyStatusLine(
 
 function KeysStep({
   deepgram,
-  openai,
   onChange,
   check,
   verifying,
   skipArmed,
 }: {
   deepgram: string;
-  openai: string;
-  onChange: (deepgram: string, openai: string) => void;
+  onChange: (deepgram: string) => void;
   check: KeyValidationVM | null;
   verifying: boolean;
   skipArmed: boolean;
 }) {
   const dgStatus = keyStatusLine(check?.deepgram, check?.deepgramCode, "Deepgram");
-  const oaStatus = keyStatusLine(check?.openai, check?.openaiCode, "OpenAI");
 
   return (
     <div style={stepBlock}>
       <h1 style={heroSmall} className="cf-serif">
-        Two keys to bring it alive.
+        First, the transcript.
       </h1>
       <p style={lead}>
-        Deepgram streams the transcription. OpenAI runs the answer model —
-        GPT-4.1 nano live, GPT-4.1 mini for the post-call summary.
+        Deepgram turns the call audio into text as people speak. Its key is
+        the one thing every setup needs.
       </p>
 
       <label style={label} className="cf-mono-caps">
@@ -342,28 +380,14 @@ function KeysStep({
         value={deepgram}
         placeholder="Your Deepgram API key"
         disabled={verifying}
-        onChange={(e) => onChange(e.target.value, openai)}
+        onChange={(e) => onChange(e.target.value)}
       />
       {dgStatus && <p style={statusText(dgStatus.tone)}>{dgStatus.text}</p>}
 
-      <label style={{ ...label, marginTop: "var(--s-4)" }} className="cf-mono-caps">
-        OpenAI
-      </label>
-      <input
-        className="cf-input"
-        type="password"
-        autoComplete="off"
-        value={openai}
-        placeholder="sk-…"
-        disabled={verifying}
-        onChange={(e) => onChange(deepgram, e.target.value)}
-      />
-      {oaStatus && <p style={statusText(oaStatus.tone)}>{oaStatus.text}</p>}
-
       {skipArmed && (
         <p style={statusText("warn")}>
-          Couldn't verify the keys right now (the assistant backend may still
-          be starting). You can continue — they'll be checked when your first
+          Couldn't verify the key right now (the assistant backend may still
+          be starting). You can continue — it will be checked when your first
           session starts.
         </p>
       )}
@@ -372,6 +396,47 @@ function KeysStep({
         Stored in your OS keychain — never written to disk in plaintext, never
         shipped to our servers.
       </p>
+    </div>
+  );
+}
+
+function AnswersStep({
+  llm,
+  onChange,
+  listModels,
+  speed,
+  onTestSpeed,
+  skipArmed,
+}: {
+  llm: LlmConfig;
+  onChange: (llm: LlmConfig) => void;
+  listModels: ListModels;
+  speed: SpeedState;
+  onTestSpeed: () => void;
+  skipArmed: boolean;
+}) {
+  return (
+    <div style={stepBlock}>
+      <h1 style={heroSmall} className="cf-serif">
+        Who writes the answers?
+      </h1>
+      <p style={{ ...lead, marginBottom: "var(--s-4)" }}>
+        Use a provider you already have a key for, or a model running on this
+        computer. You can change it any time in Settings.
+      </p>
+      <AnswerModelSetup
+        value={llm}
+        onChange={onChange}
+        listModels={listModels}
+        speed={speed}
+        onTestSpeed={onTestSpeed}
+      />
+      {skipArmed && (
+        <p style={statusText("warn")}>
+          The test didn't finish, so this model is unproven. You can continue
+          and change it later in Settings.
+        </p>
+      )}
     </div>
   );
 }
@@ -458,13 +523,13 @@ function TestStep({ config }: { config: AppConfig }) {
           value={config.deepgramApiKey ? "configured" : "missing"}
         />
         <SummaryRow
-          label="OpenAI"
-          value={config.openaiApiKey ? "configured" : "missing"}
+          label="Answers"
+          value={`${providerSpec(config.llm.provider).label} · ${config.llm.liveModel || "—"}`}
+          mono
         />
       </dl>
       <p style={muted}>
-        Indexing a 1k-note vault takes about 30s the first time. After that the
-        engine answers in under 500ms.
+        Indexing a 1k-note vault takes about 30s the first time.
       </p>
     </div>
   );
@@ -498,6 +563,7 @@ const shell: React.CSSProperties = {
   inset: 0,
   display: "grid",
   gridTemplateColumns: "minmax(140px, 180px) 1fr",
+  gridTemplateRows: "minmax(0, 1fr)",
   padding: "var(--s-5)",
 };
 
@@ -573,6 +639,7 @@ const spineLabel = (active: boolean): React.CSSProperties => ({
 const main: React.CSSProperties = {
   display: "flex",
   flexDirection: "column",
+  minHeight: 0,
   paddingLeft: "var(--s-6)",
   paddingTop: "var(--s-6)",
 };
@@ -584,7 +651,10 @@ const eyebrow: React.CSSProperties = {
 
 const body: React.CSSProperties = {
   flex: 1,
-  minHeight: 240,
+  minHeight: 0,
+  overflowY: "auto",
+  paddingRight: "var(--s-3)",
+  paddingBottom: "var(--s-5)",
 };
 
 const stepBlock: React.CSSProperties = {

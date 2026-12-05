@@ -21,7 +21,8 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
 from audio import AudioCapture, list_devices
 from transcriber import DeepgramStreamer
-from key_validation import validate_deepgram, validate_openai
+import llm
+from key_validation import validate_deepgram
 from session_store import SessionStore
 
 if TYPE_CHECKING:
@@ -39,6 +40,11 @@ async def _import_heavy(name: str):
     """Import a heavy module on a worker thread (no event-loop stall).
     importlib returns the cached module instantly after the first call."""
     return await asyncio.to_thread(importlib.import_module, name)
+
+
+async def _new_llm_client(settings: "llm.LlmSettings") -> "llm.LlmClient":
+    await _import_heavy("openai")
+    return llm.LlmClient(settings)
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -60,7 +66,7 @@ class AppState:
     # Settable from the UI before a session starts; takes effect on next start.
     language: str = os.getenv("CF_LANGUAGE", "multi")
     deepgram_api_key: Optional[str] = os.getenv("DEEPGRAM_API_KEY")
-    openai_api_key: Optional[str] = os.getenv("OPENAI_API_KEY")
+    llm_client: Optional["llm.LlmClient"] = None
     sidecar_token: Optional[str] = os.getenv("CF_SIDECAR_TOKEN")
     # Escape hatch for running the sidecar standalone (uvicorn, benchmarks)
     # without Tauri to mint a token. OFF unless explicitly set — see
@@ -74,6 +80,27 @@ class AppState:
     current_session_id: Optional[int] = None
 
 state = AppState()
+
+
+def _llm_client_from_env() -> Optional["llm.LlmClient"]:
+    api_key = os.getenv("CF_LLM_API_KEY") or os.getenv("OPENAI_API_KEY", "")
+    provider = os.getenv("CF_LLM_PROVIDER", "")
+    if not api_key and not provider:
+        return None
+    try:
+        return llm.LlmClient(llm.parse_settings({
+            "provider": provider or "openai",
+            "base_url": os.getenv("CF_LLM_BASE_URL", ""),
+            "api_key": api_key,
+            "live_model": os.getenv("CF_LLM_LIVE_MODEL", "gpt-6-luna"),
+            "summary_model": os.getenv("CF_LLM_SUMMARY_MODEL", ""),
+        }))
+    except llm.LlmError as e:
+        log.warning("Ignoring CF_LLM_* environment: %s", e)
+        return None
+
+
+state.llm_client = _llm_client_from_env()
 
 _DATA_DIR = os.environ.get(
     "CF_DATA_DIR",
@@ -107,6 +134,7 @@ async def lifespan(app: FastAPI):
     # — everything still loads lazily on first use if the warm-up didn't finish.
     async def _warm_heavy_stack() -> None:
         try:
+            await _import_heavy("openai")
             rag = await _import_heavy("rag_engine")
             await _import_heavy("vault_parser")
             await asyncio.to_thread(rag._get_embed_model)
@@ -183,6 +211,8 @@ async def websocket_endpoint(websocket: WebSocket):
     # answer stream still running after stop writes answer_tokens over the
     # summary view (or into the NEXT session's UI).
     answer_tasks: set[asyncio.Task] = set()
+    # list_models / test_model in flight; held so they aren't garbage-collected.
+    probe_tasks: set[asyncio.Task] = set()
 
     def _spawn_answer(question: str) -> None:
         task = asyncio.create_task(
@@ -463,10 +493,23 @@ async def websocket_endpoint(websocket: WebSocket):
             elif msg_type == "set_deepgram_key":
                 state.deepgram_api_key = msg.get("key")
 
-            elif msg_type == "set_openai_key":
-                state.openai_api_key = msg.get("key")
+            elif msg_type == "set_llm_config":
+                try:
+                    state.llm_client = await _new_llm_client(llm.parse_settings(msg))
+                except llm.LlmError as e:
+                    state.llm_client = None
+                    await send(websocket, {
+                        "type": "error",
+                        "code": "LLM_CONFIG",
+                        "message": str(e),
+                    })
                 if state.rag_engine:
-                    state.rag_engine.openai_api_key = msg.get("key", "")
+                    state.rag_engine.llm = state.llm_client
+
+            elif msg_type in ("list_models", "test_model"):
+                probe = asyncio.create_task(_run_provider_probe(websocket, msg))
+                probe_tasks.add(probe)
+                probe.add_done_callback(probe_tasks.discard)
 
             # ------------------------------------------------------------------
             elif msg_type == "list_sessions":
@@ -605,22 +648,12 @@ async def websocket_endpoint(websocket: WebSocket):
                 })
 
             elif msg_type == "validate_keys":
-                # Validate the keys the user just entered (fall back to the
-                # current session keys) so a rejected key is caught at entry
-                # instead of as a silent dead session. Runs the REST checks off
-                # the event loop so the WS stays responsive.
                 dg_key = msg.get("deepgram", state.deepgram_api_key)
-                oa_key = msg.get("openai", state.openai_api_key)
-                dg_res, oa_res = await asyncio.gather(
-                    asyncio.to_thread(validate_deepgram, dg_key),
-                    asyncio.to_thread(validate_openai, oa_key),
-                )
+                dg_res = await asyncio.to_thread(validate_deepgram, dg_key)
                 await send(websocket, {
                     "type": "keys_validated",
                     "deepgram": dg_res.state,
                     "deepgram_code": dg_res.code,
-                    "openai": oa_res.state,
-                    "openai_code": oa_res.code,
                 })
 
     except WebSocketDisconnect:
@@ -690,6 +723,49 @@ async def _loopback_silence_watchdog(
         })
 
 
+_FIXED_IN_SETTINGS = frozenset({"auth", "model_not_found", "bad_settings"})
+
+
+async def _run_provider_probe(websocket: WebSocket, msg: dict) -> None:
+    kind = msg.get("type")
+    reply: dict = {
+        "type": "models_listed" if kind == "list_models" else "model_tested",
+        "request_id": msg.get("request_id"),
+    }
+    try:
+        settings = llm.parse_settings(msg)
+        if kind == "list_models":
+            found = await llm.list_models(settings)
+            reply.update(
+                ok=True,
+                models=[{"id": m.id, "label": m.label} for m in found.models],
+                recommended={
+                    "live": found.recommended_live,
+                    "summary": found.recommended_summary,
+                },
+            )
+        else:
+            model = str(msg.get("model") or "").strip()
+            if not model:
+                raise llm.LlmError("bad_settings", "Pick a model first.")
+            client = await _new_llm_client(settings)
+            try:
+                speed = await llm.measure_speed(client, model)
+            finally:
+                await client.aclose()
+            reply.update(ok=True, ttft_ms=speed.ttft_ms, total_ms=speed.total_ms)
+    except llm.LlmError as e:
+        reply.update(ok=False, error_code=e.code, message=str(e))
+    except Exception:
+        log.exception("%s failed", kind)
+        reply.update(
+            ok=False,
+            error_code="provider_error",
+            message="Something went wrong talking to the provider. Try again.",
+        )
+    await send(websocket, reply)
+
+
 async def _handle_question(
     websocket: WebSocket, question: str, conversation: str = ""
 ) -> None:
@@ -709,10 +785,6 @@ async def _handle_question(
         })
         return
 
-    # state.rag_engine exists, so rag_engine is already in sys.modules — this
-    # resolves instantly without touching the heavy import path.
-    from rag_engine import RateLimitedError
-
     sources: list[str] = []
     answer_parts: list[str] = []
     try:
@@ -721,13 +793,15 @@ async def _handle_question(
             await send(websocket, {"type": "answer_token", "token": token})
             if src_list:
                 sources = src_list
-    except RateLimitedError as e:
-        # Typed so the UI can say "rate-limited, ask again shortly" instead of
-        # spinning past its thinking watchdog while the SDK would have retried.
+    except llm.LlmError as e:
+        message = str(e)
+        if e.code in _FIXED_IN_SETTINGS:
+            message += " Change it in Settings > Answers."
         await send(websocket, {
             "type": "error",
-            "code": "RATE_LIMITED",
-            "message": str(e),
+            "code": "LLM_ERROR",
+            "reason": e.code,
+            "message": message,
         })
         return
     except Exception as e:
@@ -800,7 +874,7 @@ async def _prepare_rag_engine(websocket: WebSocket, on_progress=None) -> bool:
         # Construction loads the embedding model when the warm-up hasn't
         # finished yet — keep that off the event loop.
         engine = await asyncio.to_thread(
-            rag.CFRagEngine, openai_api_key=state.openai_api_key or ""
+            rag.CFRagEngine, llm=state.llm_client
         )
         rebuilt = await engine.load_or_build(
             state.vault_path, parser, on_progress=on_progress

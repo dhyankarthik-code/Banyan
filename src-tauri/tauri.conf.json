@@ -64,7 +64,7 @@
   },
   "plugins": {
     "shell": {
-      "open": false
+      "open": "https://(platform\\.openai\\.com|console\\.anthropic\\.com|aistudio\\.google\\.com|console\\.groq\\.com|openrouter\\.ai|console\\.mistral\\.ai|platform\\.deepseek\\.com|console\\.x\\.ai|ollama\\.com|lmstudio\\.ai)(/\\S*)?"
     },
     "updater": {
       "active": true,
