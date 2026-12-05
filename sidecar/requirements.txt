@@ -10,8 +10,8 @@ numpy==2.1.2
 # Speech-to-text
 deepgram-sdk==3.7.7
 
-# LLM — OpenAI (switched from Groq 2026-07-14, see rag_engine.py header:
-# paid OpenAI credits over Groq free-tier rate limits; TTFT tradeoff noted).
+# Answer model client. Every provider (cloud or local) speaks the OpenAI
+# chat-completions format, so this one SDK reaches all of them; see llm.py.
 openai>=1.60,<3
 
 # RAG stack — vector-only (see rag_engine.py header for why).

@@ -2,14 +2,19 @@
    prototype (sticky section nav + panel) but wired only to real config and
    handlers — no placeholder toggles for behaviour the backend doesn't have. */
 
-import { useState } from "react";
-import { AppConfig } from "../../lib/config";
+import { useCallback, useState } from "react";
+import type { ListModels, TestModel } from "../../hooks/useProviderProbe";
+import { useSpeedTest } from "../../hooks/useSpeedTest";
+import { AppConfig, isLlmReady, type LlmConfig } from "../../lib/config";
+import { providerSpec } from "../../lib/providers";
+import AnswerModelSetup from "../AnswerModelSetup";
 import type { ShellPage } from "./AppShell";
 
 const SECTIONS = [
   { id: "general", label: "General" },
   { id: "vault", label: "Vault" },
-  { id: "keys", label: "API Keys" },
+  { id: "model", label: "Answers" },
+  { id: "keys", label: "Keys" },
   { id: "audio", label: "Audio" },
   { id: "about", label: "About" },
 ] as const;
@@ -30,6 +35,9 @@ interface SettingsViewProps {
   onStop: () => void;
   onReset: () => void;
   onLanguageChange: (language: string) => void;
+  onLlmChange: (llm: LlmConfig) => Promise<void>;
+  onListModels: ListModels;
+  onTestModel: TestModel;
   onNavigate: (page: ShellPage) => void;
   lastError: { code: string; message: string } | null;
   onDismissError: () => void;
@@ -65,11 +73,15 @@ export default function SettingsView({
   onStop,
   onReset,
   onLanguageChange,
+  onLlmChange,
+  onListModels,
+  onTestModel,
   onNavigate,
   lastError,
   onDismissError,
 }: SettingsViewProps) {
   const [sec, setSec] = useState<SectionId>("general");
+  const answerSpec = providerSpec(config.llm.provider);
 
   return (
     <div className="cf-set cf-fade">
@@ -140,12 +152,23 @@ export default function SettingsView({
           </div>
         )}
 
+        {sec === "model" && (
+          <AnswerModelSection
+            saved={config.llm}
+            sessionActive={sessionActive}
+            onSave={onLlmChange}
+            listModels={onListModels}
+            testModel={onTestModel}
+          />
+        )}
+
         {sec === "keys" && (
           <div className="cf-set__sec">
-            <div className="cf-set__sec-title">API Keys</div>
+            <div className="cf-set__sec-title">Keys</div>
             <div className="cf-set__sec-desc">
               Stored in the OS keychain — never written to disk in plaintext,
-              never sent to our servers. Re-run onboarding to change them.
+              never sent to our servers. Re-run onboarding to change the
+              Deepgram key.
             </div>
             <Field label="Deepgram" desc="Streaming speech-to-text.">
               <span className="cf-set__value">
@@ -153,11 +176,23 @@ export default function SettingsView({
               </span>
               <span className="cf-dot" data-s={config.deepgramApiKey ? "good" : "warn"} />
             </Field>
-            <Field label="OpenAI" desc="Answer generation — GPT-4.1 nano live, mini for summaries.">
-              <span className="cf-set__value">
-                {config.openaiApiKey ? "configured" : "not set"}
-              </span>
-              <span className="cf-dot" data-s={config.openaiApiKey ? "good" : "warn"} />
+            <Field label={answerSpec.label} desc="Writes the answers and the summary.">
+              {answerSpec.kind === "local" ? (
+                <span className="cf-set__value">no key needed</span>
+              ) : (
+                <>
+                  <span className="cf-set__value">
+                    {config.llm.apiKey ? "configured" : "not set"}
+                  </span>
+                  <span
+                    className="cf-dot"
+                    data-s={config.llm.apiKey ? "good" : answerSpec.kind === "cloud" ? "warn" : "neutral"}
+                  />
+                </>
+              )}
+              <button className="cf-btn cf-btn--ghost" onClick={() => setSec("model")}>
+                Change
+              </button>
             </Field>
           </div>
         )}
@@ -223,6 +258,103 @@ export default function SettingsView({
               </button>
             </div>
           </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+type SaveState = "idle" | "saving" | "saved" | "failed";
+
+function sameLlm(a: LlmConfig, b: LlmConfig): boolean {
+  return (
+    a.provider === b.provider &&
+    a.baseUrl.trim() === b.baseUrl.trim() &&
+    a.apiKey.trim() === b.apiKey.trim() &&
+    a.liveModel.trim() === b.liveModel.trim() &&
+    a.summaryModel.trim() === b.summaryModel.trim()
+  );
+}
+
+function AnswerModelSection({
+  saved,
+  sessionActive,
+  onSave,
+  listModels,
+  testModel,
+}: {
+  saved: LlmConfig;
+  sessionActive: boolean;
+  onSave: (llm: LlmConfig) => Promise<void>;
+  listModels: ListModels;
+  testModel: TestModel;
+}) {
+  const [draft, setDraft] = useState<LlmConfig>(saved);
+  const [saveState, setSaveState] = useState<SaveState>("idle");
+  const { speed, runSpeedTest } = useSpeedTest(testModel, draft);
+  const dirty = !sameLlm(draft, saved);
+  const ready = isLlmReady(draft);
+
+  const edit = useCallback((llm: LlmConfig) => {
+    setDraft(llm);
+    setSaveState("idle");
+  }, []);
+
+  async function save() {
+    setSaveState("saving");
+    try {
+      await onSave(draft);
+      setSaveState("saved");
+    } catch (err) {
+      console.error("[settings] answer model save failed:", err);
+      setSaveState("failed");
+    }
+  }
+
+  const note =
+    saveState === "saving"
+      ? { tone: "neutral", text: "Saving…" }
+      : saveState === "saved"
+        ? { tone: "good", text: sessionActive ? "Saved. Applies from the next question." : "Saved." }
+        : saveState === "failed"
+          ? { tone: "bad", text: "Couldn't save to the OS keychain. Try again." }
+          : dirty && !ready
+            ? { tone: "neutral", text: "Choose a model to save." }
+            : null;
+
+  return (
+    <div className="cf-set__sec">
+      <div className="cf-set__sec-title">Answers</div>
+      <div className="cf-set__sec-desc">
+        The model that answers questions during a call and writes the summary
+        after it. Each provider keeps its own key, so switching back is instant.
+      </div>
+      <AnswerModelSetup
+        value={draft}
+        onChange={edit}
+        listModels={listModels}
+        speed={speed}
+        onTestSpeed={() => void runSpeedTest()}
+        saved={saved}
+      />
+      <div className="cf-llm__actions">
+        <button
+          className="cf-btn cf-btn--primary"
+          disabled={!dirty || !ready || saveState === "saving"}
+          onClick={() => void save()}
+        >
+          Save
+        </button>
+        {dirty && (
+          <button className="cf-btn cf-btn--ghost" onClick={() => edit(saved)}>
+            Discard
+          </button>
+        )}
+        {note && (
+          <p className="cf-llm__status" data-tone={note.tone} role="status" aria-live="polite">
+            {note.tone === "good" && <span className="cf-dot" data-s="good" aria-hidden />}
+            <span>{note.text}</span>
+          </p>
         )}
       </div>
     </div>

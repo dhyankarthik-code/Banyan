@@ -1,17 +1,6 @@
-"""
-Unit tests for key_validation — the HTTP-status → KeyState mapping.
-
-Locks the F2 audit fix (carried through the 2026-07-14 Groq→OpenAI swap): the
-LLM key must be validated against chat.completions (the endpoint the live path
-actually uses), a 429 counts as a WORKING key (it authenticated, it's just
-throttled), and only 401/403 mean "rejected".
-Network is never touched — urlopen is monkeypatched.
-"""
-
 from __future__ import annotations
 
 import io
-import json
 import sys
 import urllib.error
 from pathlib import Path
@@ -43,30 +32,21 @@ def _http_error(code: int) -> urllib.error.HTTPError:
 
 
 @pytest.mark.unit
-def test_missing_keys_report_missing() -> None:
+def test_missing_key_reports_missing() -> None:
     assert kv.validate_deepgram(None) == kv.KeyResult("missing", None)
-    assert kv.validate_openai("") == kv.KeyResult("missing", None)
 
 
 @pytest.mark.unit
-def test_openai_validates_via_chat_completions(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_deepgram_sends_its_token_auth(monkeypatch: pytest.MonkeyPatch) -> None:
     captured: dict = {}
 
     def fake_urlopen(req, timeout=None):
-        captured["url"] = req.full_url
-        captured["body"] = json.loads(req.data.decode("utf-8"))
         captured["auth"] = req.get_header("Authorization")
         return _FakeResponse(200)
 
     monkeypatch.setattr(kv.urllib.request, "urlopen", fake_urlopen)
-    result = kv.validate_openai("sk-test")
-
-    assert result == kv.KeyResult("valid", 200)
-    # The fix: chat.completions (what the live path uses), NOT /v1/models.
-    assert captured["url"].endswith("/chat/completions")
-    assert captured["body"]["model"] == kv._OPENAI_VALIDATION_MODEL
-    assert captured["body"]["max_tokens"] == 1
-    assert captured["auth"] == "Bearer sk-test"
+    assert kv.validate_deepgram("dgkey") == kv.KeyResult("valid", 200)
+    assert captured["auth"] == "Token dgkey"
 
 
 @pytest.mark.unit
@@ -87,7 +67,7 @@ def test_http_status_mapping(
         raise _http_error(code)
 
     monkeypatch.setattr(kv.urllib.request, "urlopen", fake_urlopen)
-    assert kv.validate_openai("sk-test") == kv.KeyResult(expected_state, code)
+    assert kv.validate_deepgram("dgkey") == kv.KeyResult(expected_state, code)
 
 
 @pytest.mark.unit

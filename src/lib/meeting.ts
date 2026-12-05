@@ -52,15 +52,93 @@ export type KeyState = "valid" | "invalid" | "missing" | "error";
 export interface KeysValidatedRaw {
   deepgram: string;
   deepgram_code: number | null;
-  openai: string;
-  openai_code: number | null;
 }
 
 export interface KeyValidationVM {
   deepgram: KeyState;
   deepgramCode: number | null;
-  openai: KeyState;
-  openaiCode: number | null;
+}
+
+export type ProviderErrorCode =
+  | "bad_settings"
+  | "auth"
+  | "model_not_found"
+  | "no_credits"
+  | "rate_limited"
+  | "unreachable"
+  | "bad_request"
+  | "provider_error"
+  | "not_configured"
+  | "timeout"
+  | "offline";
+
+export interface ProviderFailure {
+  ok: false;
+  code: ProviderErrorCode;
+  message: string;
+}
+
+export interface ModelOption {
+  id: string;
+  label: string;
+}
+
+export type ModelsResult =
+  | {
+      ok: true;
+      models: ModelOption[];
+      recommendedLive: string | null;
+      recommendedSummary: string | null;
+    }
+  | ProviderFailure;
+
+export type SpeedResult = { ok: true; ttftMs: number; totalMs: number } | ProviderFailure;
+
+const PROVIDER_ERROR_CODES: ReadonlySet<string> = new Set<ProviderErrorCode>([
+  "bad_settings", "auth", "model_not_found", "no_credits", "rate_limited",
+  "unreachable", "bad_request", "provider_error", "not_configured",
+  "timeout", "offline",
+]);
+
+function toFailure(raw: Record<string, unknown>): ProviderFailure {
+  const code = String(raw.error_code ?? "");
+  return {
+    ok: false,
+    code: PROVIDER_ERROR_CODES.has(code) ? (code as ProviderErrorCode) : "provider_error",
+    message: typeof raw.message === "string" && raw.message ? raw.message : "The provider returned an error.",
+  };
+}
+
+function str(value: unknown): string | null {
+  return typeof value === "string" && value ? value : null;
+}
+
+export function toModelsResult(raw: Record<string, unknown>): ModelsResult {
+  if (raw.ok !== true) return toFailure(raw);
+  const models = Array.isArray(raw.models)
+    ? raw.models.flatMap((m) => {
+        const id = str((m as Record<string, unknown>)?.id);
+        if (!id) return [];
+        return [{ id, label: str((m as Record<string, unknown>).label) ?? id }];
+      })
+    : [];
+  const rec = (raw.recommended ?? {}) as Record<string, unknown>;
+  return {
+    ok: true,
+    models,
+    recommendedLive: str(rec.live),
+    recommendedSummary: str(rec.summary),
+  };
+}
+
+export function toSpeedResult(raw: Record<string, unknown>): SpeedResult {
+  if (raw.ok !== true) return toFailure(raw);
+  const ttft = Number(raw.ttft_ms);
+  const total = Number(raw.total_ms);
+  if (!Number.isFinite(ttft)) {
+    return { ok: false, code: "provider_error", message: "The speed test returned no timing." };
+  }
+  return { ok: true, ttftMs: ttft, totalMs: Number.isFinite(total) ? total : ttft };
 }
 
 /** One entry from the sidecar `audio_devices` message (audio.list_devices). */
@@ -349,8 +427,6 @@ export function toKeyValidation(raw: KeysValidatedRaw): KeyValidationVM {
   return {
     deepgram: toKeyState(raw.deepgram),
     deepgramCode: typeof raw.deepgram_code === "number" ? raw.deepgram_code : null,
-    openai: toKeyState(raw.openai),
-    openaiCode: typeof raw.openai_code === "number" ? raw.openai_code : null,
   };
 }
 

@@ -6,10 +6,6 @@ Guards the 2026-07-27 live-test regressions:
     (one prompt held both "describe the call" and "answer from notes" rules),
   - answers were synthesised from clearly unrelated notes instead of admitting
     the vault didn't cover the topic.
-
-These are pure-logic tests: no index, no embeddings, no OpenAI. The retrieval
-call inside stream_answer is stubbed so only the routing/gating decisions are
-under test.
 """
 
 from __future__ import annotations
@@ -61,16 +57,9 @@ class _FakeNode:
 
 
 def _engine_with_nodes(monkeypatch, nodes: list[_FakeNode]):
-    """A CFRagEngine whose retrieval returns `nodes` and whose OpenAI client is
-    a fake that records the messages it was handed and streams back one token.
-
-    Returns (engine, captured) where `captured` is a list that receives the
-    `messages` payload of each chat call — empty when the model was never
-    reached (the abstain path).
-    """
     # Avoid loading the real embedding model in __init__.
     monkeypatch.setattr(rag_engine, "_get_embed_model", lambda: None)
-    engine = rag_engine.CFRagEngine("sk-test")
+    engine = rag_engine.CFRagEngine()
 
     class _FakeRetriever:
         def retrieve(self, _query):
@@ -92,40 +81,14 @@ def _engine_with_nodes(monkeypatch, nodes: list[_FakeNode]):
 
     captured: list[list[dict]] = []
 
-    class _Delta:
-        content = "ok"
+    class _FakeLlm:
+        settings = type("S", (), {"live_model": "fake-model", "summary_model": "fake-model"})()
 
-    class _Choice:
-        delta = _Delta()
+        async def stream_text(self, _model, messages, **_kw):
+            captured.append(messages)
+            yield "ok"
 
-    class _Chunk:
-        choices = [_Choice()]
-
-    class _FakeStream:
-        def __aiter__(self):
-            return self
-
-        async def __anext__(self):
-            if getattr(self, "_done", False):
-                raise StopAsyncIteration
-            self._done = True
-            return _Chunk()
-
-    class _FakeCompletions:
-        async def create(self, **kwargs):
-            captured.append(kwargs["messages"])
-            return _FakeStream()
-
-    class _FakeChat:
-        completions = _FakeCompletions()
-
-    class _FakeClient:
-        chat = _FakeChat()
-
-        def with_options(self, **_kw):
-            return self
-
-    monkeypatch.setattr(engine, "_client", lambda: _FakeClient())
+    engine.llm = _FakeLlm()
     return engine, captured
 
 
@@ -147,9 +110,6 @@ async def _collect(engine, captured, question: str, conversation: str = ""):
 
 @pytest.mark.unit
 async def test_weak_retrieval_abstains_without_calling_the_model(monkeypatch) -> None:
-    # The 2026-07-27 failure: an ecommerce-status question retrieved
-    # personal_journal / seo_notes at low similarity and an answer was
-    # synthesised anyway. Now it must abstain — and never reach OpenAI.
     weak = [
         _FakeNode("unrelated content", 0.12, "personal_journal"),
         _FakeNode("also unrelated", 0.09, "seo_notes"),

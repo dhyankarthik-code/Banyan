@@ -140,7 +140,7 @@ async def test_load_or_build_incremental_when_files_map_present(
         }
     )
 
-    engine = rag.CFRagEngine(openai_api_key="")
+    engine = rag.CFRagEngine()
     captured: dict = {"maps": None}
 
     def _fake_incremental(vault_path, parser, old_map, new_map, on_progress=None) -> str:
@@ -187,7 +187,7 @@ async def test_build_index_progress_path_embeds_and_persists(
                  id_="c.md", metadata={"title": "c"}),
     ]
     ticks: list[tuple[int, int]] = []
-    engine = rag.CFRagEngine(openai_api_key="")
+    engine = rag.CFRagEngine()
     await engine.build_index(
         docs,
         meta={"vault_path": "/v", "fingerprint": "fp",
@@ -204,7 +204,7 @@ async def test_build_index_progress_path_embeds_and_persists(
     # Persisted, with a real chunk count, and a fresh engine can load + answer.
     assert rag._index_exists()
     assert (rag._read_meta() or {}).get("chunks", 0) >= 3
-    engine2 = rag.CFRagEngine(openai_api_key="")
+    engine2 = rag.CFRagEngine()
     engine2._load_from_storage()
     nodes = engine2._index.as_retriever(similarity_top_k=1).retrieve(
         "what is the latency budget"
@@ -334,7 +334,7 @@ async def test_load_or_build_rebuilds_on_first_run(
     vault.mkdir()
     (vault / "note.md").write_text("hello", encoding="utf-8")
 
-    engine = rag.CFRagEngine(openai_api_key="")
+    engine = rag.CFRagEngine()
     built = {"called": False}
 
     async def _fake_build(documents, notes=None, edges=None, meta=None, on_progress=None):
@@ -388,7 +388,7 @@ async def test_load_or_build_loads_when_fingerprint_matches(
         }
     )
 
-    engine = rag.CFRagEngine(openai_api_key="")
+    engine = rag.CFRagEngine()
     loaded = {"called": False}
 
     def _fake_load() -> None:
@@ -428,7 +428,7 @@ async def test_load_or_build_rebuilds_when_fingerprint_stale(
         {"vault_path": str(vault), "fingerprint": "stale-does-not-match"}
     )
 
-    engine = rag.CFRagEngine(openai_api_key="")
+    engine = rag.CFRagEngine()
 
     async def _fake_build(documents, notes=None, edges=None, meta=None, on_progress=None):
         if meta is not None:
@@ -466,7 +466,7 @@ async def test_load_or_build_rebuilds_when_vault_path_differs(
         }
     )
 
-    engine = rag.CFRagEngine(openai_api_key="")
+    engine = rag.CFRagEngine()
 
     async def _fake_build(documents, notes=None, edges=None, meta=None, on_progress=None):
         if meta is not None:

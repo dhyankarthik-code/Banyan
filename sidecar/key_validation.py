@@ -1,22 +1,3 @@
-"""
-API-key validation via lightweight REST auth checks.
-
-Runs in the sidecar (not the webview) on purpose: the Tauri CSP restricts the
-frontend's connect-src to localhost + fonts, so the UI cannot call
-api.deepgram.com / api.openai.com directly. The sidecar has no such restriction.
-
-Each check hits an authenticated endpoint and maps the HTTP status to a typed
-result so a rejected key is caught the moment it's entered — instead of
-surfacing later as a dead session with no transcript.
-
-OpenAI is validated with a 1-token chat.completions call, NOT `/v1/models`:
-some perfectly working keys get 403 on the models listing (scope-restricted
-project keys) while chat — the only endpoint we actually use — works fine.
-Validate what we use. A 429 counts as VALID: the key authenticated, it's just
-throttled or out of quota (a real problem, but not a *wrong key* problem).
-"""
-
-import json
 import urllib.error
 import urllib.request
 from typing import Literal, NamedTuple
@@ -24,10 +5,6 @@ from typing import Literal, NamedTuple
 KeyState = Literal["valid", "invalid", "missing", "error"]
 
 _DEEPGRAM_URL = "https://api.deepgram.com/v1/projects"
-_OPENAI_CHAT_URL = "https://api.openai.com/v1/chat/completions"
-# Same model the live path uses — validating a key against a model it can't
-# access would be another false negative.
-_OPENAI_VALIDATION_MODEL = "gpt-4.1-nano"
 _TIMEOUT_S = 12
 
 
@@ -66,15 +43,3 @@ def validate_deepgram(key: str | None) -> KeyResult:
         return KeyResult("missing", None)
     return _check(_DEEPGRAM_URL, f"Token {key}")
 
-
-def validate_openai(key: str | None) -> KeyResult:
-    if not key:
-        return KeyResult("missing", None)
-    payload = json.dumps(
-        {
-            "model": _OPENAI_VALIDATION_MODEL,
-            "messages": [{"role": "user", "content": "ping"}],
-            "max_tokens": 1,
-        }
-    ).encode("utf-8")
-    return _check(_OPENAI_CHAT_URL, f"Bearer {key}", payload)

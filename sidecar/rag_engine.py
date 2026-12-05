@@ -10,11 +10,6 @@ synthesis call per question.
 Stack:
   - Embeddings:  all-MiniLM-L6-v2 via HuggingFaceEmbedding (local, free)
   - Index:       LlamaIndex VectorStoreIndex (persisted to CF_DATA_DIR)
-  - LLM:         OpenAI — gpt-4.1-nano live answers, gpt-4.1-mini summaries.
-                 Switched from Groq llama-3.1-8b-instant on 2026-07-14 (product call:
-                 paid OpenAI credits beat Groq free-tier rate limits). NOTE:
-                 measured TTFT ~650-750ms vs Groq's ~50-70ms, so the 800ms e2e
-                 budget is now tight — revisit if live answers feel slow.
 
 Graph / multi-hop retrieval can return later; the live path stays vector-only.
 """
@@ -36,7 +31,7 @@ ProgressFn = Callable[[int, int], None]
 # animate a bar without spamming the WS on a large vault.
 _PROGRESS_EVERY = 5
 
-from openai import AsyncOpenAI, RateLimitError
+from llm import LlmClient, LlmError
 from llama_index.core import (
     Document,
     Settings,
@@ -62,18 +57,6 @@ from retrieval import (
 log = logging.getLogger("cf-sidecar.rag")
 
 
-class RateLimitedError(RuntimeError):
-    """The answer model returned 429 on the LIVE path — the key works, the
-    account is just throttled or out of quota. Raised instead of letting the
-    SDK retry silently for 16s+ (which outlives the UI's 15s thinking
-    watchdog, so the answer streamed into a question the UI had already
-    abandoned)."""
-
-# TTFT is the constraint on the live path — nano is the fastest OpenAI model
-# (~650-750ms TTFT measured 2026-07-14). The summary path has no latency
-# pressure, so it gets the smarter mini.
-LIVE_MODEL = "gpt-4.1-nano"
-SUMMARY_MODEL = "gpt-4.1-mini"
 LIVE_MAX_TOKENS = 320
 LIVE_TEMPERATURE = 0.1
 
@@ -351,9 +334,8 @@ def index_stats(vault_path: str) -> dict:
 
 
 class CFRagEngine:
-    def __init__(self, openai_api_key: str):
-        self._openai_api_key = openai_api_key
-        self._openai: AsyncOpenAI | None = None
+    def __init__(self, llm: LlmClient | None = None):
+        self.llm = llm
         self._index: VectorStoreIndex | None = None
         # Lexical half of hybrid retrieval, built lazily from the docstore on
         # first query and invalidated whenever the index changes.
@@ -366,24 +348,6 @@ class CFRagEngine:
         Settings.embed_model = _get_embed_model()
         Settings.llm = None
         Settings.chunk_size = CHUNK_SIZE
-
-    # ------------------------------------------------------------------
-    # OpenAI client — rebuilt whenever the key changes so a Settings update
-    # actually takes effect without restarting the sidecar.
-    # ------------------------------------------------------------------
-    @property
-    def openai_api_key(self) -> str:
-        return self._openai_api_key
-
-    @openai_api_key.setter
-    def openai_api_key(self, value: str) -> None:
-        self._openai_api_key = value or ""
-        self._openai = None  # force re-create with the new key on next use
-
-    def _client(self) -> AsyncOpenAI:
-        if self._openai is None:
-            self._openai = AsyncOpenAI(api_key=self._openai_api_key)
-        return self._openai
 
     # ------------------------------------------------------------------
     # Indexing — local embeddings only (no LLM, no rate limit)
@@ -670,8 +634,7 @@ class CFRagEngine:
             # Confidence gate: when even the BEST chunk is a weak match, the
             # honest answer is "not in your vault" — generating from junk
             # context is how the 2026-07-27 test got answers sourced from
-            # personal_journal on an ecommerce-status question. Abstaining
-            # locally also skips the OpenAI call entirely (faster + free).
+            # personal_journal on an ecommerce-status question.
             floor = (
                 ABSTAIN_RERANK_FLOOR if scale == "rerank"
                 else ABSTAIN_SIMILARITY_FLOOR
@@ -721,40 +684,25 @@ class CFRagEngine:
             {"role": "user", "content": user_msg},
         ]
 
-        try:
-            # max_retries=0 on the LIVE path: the SDK's silent 429 backoff
-            # (16s+) outlives the UI's 15s thinking watchdog — fail fast and
-            # tell the user instead. The summary path keeps default retries
-            # (its spinner tolerates a backoff; see summarize_transcript).
-            stream = await self._client().with_options(
-                max_retries=0
-            ).chat.completions.create(
-                model=LIVE_MODEL,
-                messages=messages,
-                max_tokens=LIVE_MAX_TOKENS,
-                temperature=LIVE_TEMPERATURE,
-                stream=True,
-            )
-            async for chunk in stream:
-                token = chunk.choices[0].delta.content or ""
-                if token:
-                    yield token, []
-        except RateLimitError as e:
-            log.warning("OpenAI rate-limited on live answer: %s", e)
-            raise RateLimitedError(
-                "The answer model is rate-limited right now (check your "
-                "OpenAI quota). Wait ~30 seconds and ask again."
-            ) from e
-        except Exception as e:  # noqa: BLE001
-            # Surface the real cause (bad key, network) instead of a crash.
-            log.exception("OpenAI answer synthesis failed")
-            raise RuntimeError(f"Answer model error: {e}") from e
+        llm = self._require_llm()
+        async for token in llm.stream_text(
+            llm.settings.live_model,
+            messages,
+            max_tokens=LIVE_MAX_TOKENS,
+            temperature=LIVE_TEMPERATURE,
+        ):
+            yield token, []
 
         yield "", sources
 
-    # ------------------------------------------------------------------
-    # Post-call summary (one OpenAI call, no index access)
-    # ------------------------------------------------------------------
+    def _require_llm(self) -> LlmClient:
+        if self.llm is None or not self.llm.settings.live_model:
+            raise LlmError(
+                "not_configured",
+                "Choose an answer model in Settings > Answers.",
+            )
+        return self.llm
+
     async def summarize_transcript(
         self, transcript: str, current_date: str = ""
     ) -> str:
@@ -767,9 +715,10 @@ class CFRagEngine:
         date_line = (
             f"TODAY'S DATE: {current_date}\n\n" if current_date else ""
         )
-        resp = await self._client().chat.completions.create(
-            model=SUMMARY_MODEL,
-            messages=[
+        llm = self._require_llm()
+        return await llm.complete_text(
+            llm.settings.summary_model,
+            [
                 {"role": "system", "content": SUMMARY_SYSTEM_PROMPT},
                 {
                     "role": "user",
@@ -778,6 +727,4 @@ class CFRagEngine:
             ],
             max_tokens=SUMMARY_MAX_TOKENS,
             temperature=SUMMARY_TEMPERATURE,
-            stream=False,
         )
-        return (resp.choices[0].message.content or "").strip()
