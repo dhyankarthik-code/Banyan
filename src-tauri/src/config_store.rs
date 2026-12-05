@@ -22,6 +22,8 @@ use thiserror::Error;
 const KEYRING_SERVICE: &str = "com.buteforce.cf-software";
 const CONFIG_FILENAME: &str = "config.json";
 const SECRET_DEEPGRAM: &str = "deepgram_api_key";
+const SECRET_OPENAI: &str = "openai_api_key";
+// Legacy Groq-era entry. Still accepted so `clearConfig` can delete it.
 const SECRET_GROQ: &str = "groq_api_key";
 
 #[derive(Debug, Error)]
@@ -122,7 +124,7 @@ pub fn delete_secret(name: &str) -> Result<(), ConfigError> {
 
 fn validate_secret_name(name: &str) -> Result<(), ConfigError> {
     match name {
-        SECRET_DEEPGRAM | SECRET_GROQ => Ok(()),
+        SECRET_DEEPGRAM | SECRET_OPENAI | SECRET_GROQ => Ok(()),
         _ => Err(ConfigError::InvalidSecretName),
     }
 }
@@ -137,4 +139,26 @@ pub fn data_dir(app: &AppHandle) -> Result<PathBuf, ConfigError> {
         .join("data");
     fs::create_dir_all(&dir)?;
     Ok(dir)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // These names are the contract with `src/lib/config.ts`. If the frontend
+    // asks for a name this list rejects, saving onboarding fails.
+    #[test]
+    fn accepts_every_secret_name_the_frontend_uses() {
+        for name in ["deepgram_api_key", "openai_api_key", "groq_api_key"] {
+            assert!(validate_secret_name(name).is_ok(), "{name} was rejected");
+        }
+    }
+
+    #[test]
+    fn rejects_unknown_secret_names() {
+        assert!(matches!(
+            validate_secret_name("some_other_secret"),
+            Err(ConfigError::InvalidSecretName)
+        ));
+    }
 }

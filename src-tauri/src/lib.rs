@@ -122,10 +122,7 @@ pub fn run() {
     // `[sidecar] …`) is actually visible. Without this, env_logger defaults to
     // `error` only and the entire Python pipeline runs invisibly — which made
     // a dead session impossible to diagnose. RUST_LOG still overrides.
-    env_logger::Builder::from_env(
-        env_logger::Env::default().default_filter_or("info"),
-    )
-    .init();
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
     let sidecar_auth_token = uuid::Uuid::new_v4().simple().to_string();
     let sidecar_auth_token_for_env = sidecar_auth_token.clone();
@@ -162,7 +159,7 @@ pub fn run() {
             // under CF_DATA_DIR instead of a relative `sidecar/data/` path,
             // so install moves and parallel installs don't share state.
             let data_dir =
-                config_store::data_dir(&app.handle()).expect("failed to resolve app data dir");
+                config_store::data_dir(app.handle()).expect("failed to resolve app data dir");
             log::info!("Sidecar CF_DATA_DIR = {}", data_dir.display());
 
             let shell = app.shell();
