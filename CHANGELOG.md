@@ -6,3 +6,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Added
 - First public source release, under the Functional Source License 1.1 with Apache 2.0 future license (`FSL-1.1-ALv2`).
+- Choose the answer model. Onboarding has a new Answers step and Settings a new Answers section: pick OpenAI, Anthropic, Gemini, Groq, OpenRouter, Mistral, DeepSeek, xAI, Ollama, LM Studio, or any OpenAI-compatible server. The app lists the models your key can use, recommends one, accepts any model id you type, and runs a speed test (time to first token). The post-call summary can use a second model.
+
+### Changed
+- Each provider keeps its own keychain slot, so switching provider doesn't lose the other keys.
+- Installs set up before the picker move from OpenAI `gpt-4.1-nano` (retired) and `gpt-4.1-mini` (shuts down 2027-01-14) to `gpt-6-luna`, OpenAI's named successor, still on your existing OpenAI key.
+- Answer errors are typed (rejected key, retired model, no credits, rate limited, unreachable) and say what to fix.
+- Settings: the "API Keys" section is now "Keys".
+- Answer requests drop `temperature` and retry when a model refuses it (newer Claude models reject values below 1).
+
+### Fixed
+- Changing a setting right after onboarding no longer re-sends the vault path, which dropped the loaded index mid-session.
