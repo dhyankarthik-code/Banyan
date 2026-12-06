@@ -45,6 +45,15 @@ No data goes to the Banyan authors. There is no telemetry.
 
 This app records and transcribes **other people's** voices. Many jurisdictions require every party's consent before a call is recorded or transcribed. Some US states, much of the EU under GDPR, and others are among them. Your employer or your clients may have rules too. **You are responsible for getting consent and following the law where you and the other participants are.** The overlay can be hidden from screen sharing. That exists so your screen share stays clean. It is not a way to hide that you are using an assistant.
 
+## Install
+
+Download the installer for your platform from [Releases](https://github.com/dhyankarthik-code/Banyan/releases). You need a Deepgram key, an answer model, and system-audio capture, as listed under [Prerequisites](#prerequisites).
+
+The builds are not yet signed with a paid Apple or Windows certificate, so your OS asks once before the first launch:
+
+- *Windows:* SmartScreen says "Windows protected your PC". Click **More info**, then **Run anyway**.
+- *macOS (Apple silicon, macOS 14 or later):* macOS refuses to open the app the first time. Open **System Settings → Privacy & Security**, scroll to Security, and click **Open Anyway**.
+
 ## Getting started (development)
 
 ### Prerequisites
