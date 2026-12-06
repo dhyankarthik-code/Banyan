@@ -1,4 +1,4 @@
-/* CF Software — in-shell Settings page. Same editorial layout as the design
+/* Banyan — in-shell Settings page. Same editorial layout as the design
    prototype (sticky section nav + panel) but wired only to real config and
    handlers — no placeholder toggles for behaviour the backend doesn't have. */
 
@@ -103,7 +103,7 @@ export default function SettingsView({
           <div className="cf-set__sec">
             <div className="cf-set__sec-title">General</div>
             <div className="cf-set__sec-desc">
-              How CF Software listens during your calls.
+              How Banyan listens during your calls.
             </div>
             <Field
               label="Spoken language"
@@ -132,7 +132,7 @@ export default function SettingsView({
           <div className="cf-set__sec">
             <div className="cf-set__sec-title">Vault</div>
             <div className="cf-set__sec-desc">
-              The local folder CF Software reads from. Notes are indexed on your
+              The local folder Banyan reads from. Notes are indexed on your
               machine; during a session, only question-relevant excerpts go to
               the answer model.
             </div>
@@ -201,7 +201,7 @@ export default function SettingsView({
           <div className="cf-set__sec">
             <div className="cf-set__sec-title">Audio</div>
             <div className="cf-set__sec-desc">
-              CF Software captures the system loopback over WASAPI so it hears
+              Banyan captures the system loopback over WASAPI so it hears
               both sides of the call.
             </div>
             <Field label="Capture device" desc="Leave on auto-detect unless you use a virtual cable or multi-output setup.">
@@ -214,7 +214,7 @@ export default function SettingsView({
           <div className="cf-set__sec">
             <div className="cf-set__sec-title">About</div>
             <div className="cf-set__sec-desc">
-              CF Software — your vault, live on every call.
+              Banyan — your vault, live on every call.
             </div>
             <Field label="Sidecar">
               <span className="cf-set__value">{connected ? "Online" : "Offline"}</span>

@@ -98,20 +98,20 @@ from before the picker migrate to `gpt-6-luna`, OpenAI's named successor.
 ## Commands
 
 ```bash
-# --- Frontend / Tauri (run from cf-software/) ---
+# --- Frontend / Tauri (run from the repo root) ---
 npm install
 npm run tauri dev      # full app: spawns Vite (port 1420, strict) + Rust + sidecar
 npm run dev            # Vite frontend only (no Tauri shell)
 npm run build          # tsc typecheck + vite build  (run this to verify TS)
 npm run tauri build    # production bundle
 
-# --- Rust (run from cf-software/src-tauri/) ---
+# --- Rust (run from src-tauri/) ---
 cargo check
 cargo test
 cargo clippy -- -D warnings
 cargo fmt
 
-# --- Python sidecar (run from cf-software/sidecar/) ---
+# --- Python sidecar (run from sidecar/) ---
 pip install -r requirements.txt        # torch is CPU-only; first import is 20-30s
 pytest tests/ -v                        # all tests
 pytest tests/ -v -m unit                # fast tests only (no network/audio/LLM)
@@ -128,7 +128,7 @@ pyinstaller --onefile main.py --name cf-sidecar
 # copy dist/cf-sidecar → ../src-tauri/binaries/cf-sidecar-{target-triple}
 ```
 
-In **dev** (`npm run tauri dev`), `lib.rs` launches the sidecar from source using `cf-software/.venv` Python — make sure that venv has `requirements.txt` installed. In **release**, it runs the bundled `cf-sidecar` `externalBin`.
+In **dev** (`npm run tauri dev`), `lib.rs` launches the sidecar from source using the repo's `.venv` Python — make sure that venv has `requirements.txt` installed. In **release**, it runs the bundled `cf-sidecar` `externalBin`.
 
 ## Critical Dev Gotchas
 

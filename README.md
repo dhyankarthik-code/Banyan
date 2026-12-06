@@ -1,8 +1,8 @@
-# CF Software
+# Banyan
 
 **Your Obsidian vault, live on every call.**
 
-CF Software is a desktop app that listens to your calls (Zoom, Meet, Teams, or anything else that plays audio), notices when someone asks a question, and puts an answer from *your own notes* on screen within about a second. Answers come from your vault, with the source notes cited, not from a model's general knowledge. If your notes don't cover the question, it says so instead of making something up.
+Banyan is a desktop app that listens to your calls (Zoom, Meet, Teams, or anything else that plays audio), notices when someone asks a question, and puts an answer from *your own notes* on screen within about a second. Answers come from your vault, with the source notes cited, not from a model's general knowledge. If your notes don't cover the question, it says so instead of making something up.
 
 > **Status: beta.** It is used daily on Windows. The macOS build is untested. Expect rough edges, and please open issues for them.
 
@@ -24,7 +24,7 @@ The full architecture, the WebSocket protocol, and the latency budget are in [CL
 
 ## Privacy: what leaves your machine
 
-CF Software is local-first, **not** fully offline. Be clear about this before you use it:
+Banyan is local-first, **not** fully offline. Be clear about this before you use it:
 
 | Data | Where it goes |
 |---|---|
@@ -39,7 +39,7 @@ CF Software is local-first, **not** fully offline. Be clear about this before yo
 
 If you pick Ollama or LM Studio, questions, excerpts and transcripts stay on your machine too; only the audio still goes to Deepgram.
 
-No data goes to the CF Software authors. There is no telemetry.
+No data goes to the Banyan authors. There is no telemetry.
 
 ### Use it responsibly
 
@@ -113,7 +113,7 @@ Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). To report a s
 
 ## License
 
-CF Software is **source-available** under the [Functional Source License, Version 1.1, Apache 2.0 Future License](LICENSE) (`FSL-1.1-ALv2`), a [Fair Source](https://fair.io) license.
+Banyan is **source-available** under the [Functional Source License, Version 1.1, Apache 2.0 Future License](LICENSE) (`FSL-1.1-ALv2`), a [Fair Source](https://fair.io) license.
 
 In plain terms:
 

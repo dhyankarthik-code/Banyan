@@ -1,4 +1,4 @@
-/* CF Software — Home dashboard. Landing surface: start a session, glance
+/* Banyan — Home dashboard. Landing surface: start a session, glance
    at real status + history, jump back into recent meetings. Stats are
    derived only from data the session store actually returns. */
 
@@ -63,7 +63,7 @@ export default function HomeView({
         <span className="cf-page__eyebrow">{today}</span>
         <h1 className="cf-page__title">{greeting()}.</h1>
         <p className="cf-page__sub">
-          CF Software is listening on the side. Start a session before your next
+          Banyan is listening on the side. Start a session before your next
           call and it'll answer from your vault in real time.
         </p>
       </div>

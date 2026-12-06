@@ -1,4 +1,4 @@
-//! Persistent storage for CF Software user state.
+//! Persistent storage for Banyan user state.
 //!
 //!   - **Secrets** (API keys) live in the OS-native keystore via the
 //!     `keyring` crate — Windows Credential Manager, macOS Keychain,

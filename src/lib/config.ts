@@ -1,5 +1,5 @@
 /**
- * CF Software config persistence.
+ * Banyan config persistence.
  *
  * Old localStorage state (`cf-software:config:v1`) is migrated once on
  * first read after upgrade — keys lift into the keystore, the rest

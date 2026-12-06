@@ -224,7 +224,7 @@ pub fn run() {
                 }
             });
 
-            log::info!("CF Software started. Sidecar spawned, overlay ready.");
+            log::info!("Banyan started. Sidecar spawned, overlay ready.");
             Ok(())
         })
         .run(tauri::generate_context!())

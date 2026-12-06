@@ -1,7 +1,7 @@
 [package]
 name = "cf-software"
 version = "0.1.0"
-description = "CF Software — your Obsidian vault, live on every call"
+description = "Banyan — your Obsidian vault, live on every call"
 authors = ["Buteforce"]
 license = "FSL-1.1-ALv2"
 edition = "2021"

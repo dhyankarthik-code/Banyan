@@ -1,4 +1,4 @@
-/* CF Software — persistent app shell (nav rail + content).
+/* Banyan — persistent app shell (nav rail + content).
    The shell is the idle, non-call frame; full-frame focus modes
    (loading, onboarding, live session, summary, overlay) take over
    the whole window and never render inside it. */
@@ -46,9 +46,9 @@ function NavRail({
   return (
     <nav className="cf-nav">
       <div className="cf-nav__brand">
-        <span className="cf-nav__brand-c">C</span>
+        <span className="cf-nav__brand-c">B</span>
         <span className="cf-nav__brand-dot" />
-        <span className="cf-nav__brand-word">CF Software</span>
+        <span className="cf-nav__brand-word">Banyan</span>
       </div>
 
       <button

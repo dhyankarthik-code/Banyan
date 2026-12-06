@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "CF Software",
+  "productName": "Banyan",
   "version": "0.1.0",
   "identifier": "com.buteforce.cf-software",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "overlay",
-        "title": "CF Software",
+        "title": "Banyan",
         "width": 720,
         "height": 500,
         "minWidth": 400,
