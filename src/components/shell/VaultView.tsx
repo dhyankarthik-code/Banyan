@@ -1,4 +1,4 @@
-/* CF Software — Vault browser. Makes the "answers from your notes" claim
+/* Banyan — Vault browser. Makes the "answers from your notes" claim
    tangible: what's indexed, searchable. Both the folder tree (`vault_tree`)
    and the index stats (`vault_stats`) are served by the sidecar — the webview
    never touches the filesystem (Tauri fs is default-deny, and the sidecar's
@@ -77,7 +77,7 @@ export default function VaultView({
         <span className="cf-page__eyebrow">Knowledge base</span>
         <h1 className="cf-page__title">Vault</h1>
         <p className="cf-page__sub">
-          The notes CF Software reads from when it answers. Indexing happens
+          The notes Banyan reads from when it answers. Indexing happens
           entirely on your machine — during a live session, only the few note
           excerpts relevant to a question are sent to the answer model.
         </p>

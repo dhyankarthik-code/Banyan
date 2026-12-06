@@ -120,7 +120,7 @@ jobs:
           # WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: 'CF Software ${{ github.ref_name }}'
+          releaseName: 'Banyan ${{ github.ref_name }}'
           releaseBody: 'See CHANGELOG.md for release notes.'
           releaseDraft: true
           prerelease: false

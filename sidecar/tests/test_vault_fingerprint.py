@@ -179,7 +179,7 @@ async def test_build_index_progress_path_embeds_and_persists(
     from llama_index.core import Document
 
     docs = [
-        Document(text="The latency budget for CF Software is 800ms.",
+        Document(text="The latency budget for Banyan is 800ms.",
                  id_="a.md", metadata={"title": "a"}),
         Document(text="Deepgram Flux handles streaming speech to text.",
                  id_="b.md", metadata={"title": "b"}),

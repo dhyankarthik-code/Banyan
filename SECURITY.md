@@ -1,6 +1,6 @@
 # Security Policy
 
-CF Software handles sensitive material: call audio, transcripts, private notes, and API keys. Security reports are taken seriously.
+Banyan handles sensitive material: call audio, transcripts, private notes, and API keys. Security reports are taken seriously.
 
 ## Reporting a vulnerability
 

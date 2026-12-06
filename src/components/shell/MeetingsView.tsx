@@ -1,4 +1,4 @@
-/* CF Software — Meetings library (searchable list) + meeting detail
+/* Banyan — Meetings library (searchable list) + meeting detail
    (transcript timeline, live Q&A capture, summary, export). Wired to the
    real SQLite session store via list_sessions / get_session. */
 
@@ -55,7 +55,7 @@ export function MeetingsView({ meetings, onOpenMeeting }: MeetingsViewProps) {
         <span className="cf-page__eyebrow">Library</span>
         <h1 className="cf-page__title">Meetings</h1>
         <p className="cf-page__sub">
-          Every session is saved here — transcript, the questions CF answered,
+          Every session is saved here — transcript, the questions Banyan answered,
           and the summary. Stored locally, searchable, forever.
         </p>
       </div>

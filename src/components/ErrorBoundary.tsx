@@ -36,7 +36,7 @@ export default class ErrorBoundary extends React.Component<
     return (
       <div style={styles.container}>
         <div style={styles.card}>
-          <h1 style={styles.h1}>CF Software hit a render error</h1>
+          <h1 style={styles.h1}>Banyan hit a render error</h1>
           <p style={styles.message}>{error.message || String(error)}</p>
           {error.stack && (
             <pre style={styles.stack}>{error.stack.slice(0, 1200)}</pre>

@@ -1,4 +1,4 @@
-# scripts/build-release.ps1 - one-command production build of CF Software.
+# scripts/build-release.ps1 - one-command production build of Banyan.
 # (ASCII only: PowerShell 5.1 misreads UTF-8-no-BOM, so no fancy dashes here.)
 #
 # Chain:
@@ -6,7 +6,7 @@
 #   2. Copy it to src-tauri/binaries/ under the target triple name
 #   3. Source MSVC env (same trick as dev.ps1) and run `tauri build`
 #
-# Output: src-tauri/target/release/bundle/nsis/CF Software_<ver>_x64-setup.exe
+# Output: src-tauri/target/release/bundle/nsis/Banyan_<ver>_x64-setup.exe
 # Run the setup exe once to get Start Menu + desktop shortcuts like any app.
 #
 # Usage (PowerShell):  .\scripts\build-release.ps1

@@ -1,5 +1,5 @@
 """
-CF Software — Python Sidecar
+Banyan — Python Sidecar
 FastAPI WebSocket server on ws://127.0.0.1:8765
 
 This process is spawned by Tauri on app launch and killed when the app quits.

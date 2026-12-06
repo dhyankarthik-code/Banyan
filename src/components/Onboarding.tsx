@@ -146,7 +146,7 @@ export default function Onboarding({
 
       <aside style={rail}>
         <div style={wordmarkBlock}>
-          <span style={wordmarkC} className="cf-serif">CF</span>
+          <span style={wordmarkC} className="cf-serif">Banyan</span>
           <span style={wordmarkDot} />
         </div>
         <ol style={spine}>
@@ -261,7 +261,7 @@ function WelcomeStep() {
         Live on every call.
       </h1>
       <p style={lead}>
-        CF Software listens to your meetings and surfaces answers from your own
+        Banyan listens to your meetings and surfaces answers from your own
         notes — invisibly to the people on the other end.
       </p>
       <p style={muted}>
@@ -301,7 +301,7 @@ function VaultStep({
         Where do you keep your knowledge?
       </h1>
       <p style={lead}>
-        Pick the folder that contains your Obsidian markdown notes. CF Software
+        Pick the folder that contains your Obsidian markdown notes. Banyan
         reads it locally — files never leave your disk.
       </p>
       <div style={fieldRow}>
@@ -463,7 +463,7 @@ function AudioStep({
         Which device hears the call?
       </h1>
       <p style={lead}>
-        This is the output the call plays through — CF Software listens to it
+        This is the output the call plays through — Banyan listens to it
         to hear the other side. Your microphone is always captured as well.
       </p>
       <label style={label} className="cf-mono-caps">

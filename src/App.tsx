@@ -746,7 +746,7 @@ export default function App() {
       },
       {
         id: "quit",
-        name: "Quit CF Software",
+        name: "Quit Banyan",
         shortcut: ["q"],
         section: "App",
         perform: () => {
@@ -915,7 +915,7 @@ function LoadingView() {
     <div style={loadingShell}>
       <span style={loadingDot} />
       <span style={loadingLabel} className="cf-mono-caps">
-        Booting CF Software
+        Booting Banyan
       </span>
     </div>
   );

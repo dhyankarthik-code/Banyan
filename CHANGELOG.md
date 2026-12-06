@@ -9,6 +9,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Choose the answer model. Onboarding has a new Answers step and Settings a new Answers section: pick OpenAI, Anthropic, Gemini, Groq, OpenRouter, Mistral, DeepSeek, xAI, Ollama, LM Studio, or any OpenAI-compatible server. The app lists the models your key can use, recommends one, accepts any model id you type, and runs a speed test (time to first token). The post-call summary can use a second model.
 
 ### Changed
+- The app is now called Banyan: the window, installer, onboarding, nav rail and docs use the new name. The bundle identifier, keychain service and data folder are unchanged, so existing settings and keys carry over.
 - Each provider keeps its own keychain slot, so switching provider doesn't lose the other keys.
 - Installs set up before the picker move from OpenAI `gpt-4.1-nano` (retired) and `gpt-4.1-mini` (shuts down 2027-01-14) to `gpt-6-luna`, OpenAI's named successor, still on your existing OpenAI key.
 - Answer errors are typed (rejected key, retired model, no credits, rate limited, unreachable) and say what to fix.

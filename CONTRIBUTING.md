@@ -1,4 +1,4 @@
-# Contributing to CF Software
+# Contributing to Banyan
 
 Thanks for helping. This is a small project, so a short guide is enough.
 

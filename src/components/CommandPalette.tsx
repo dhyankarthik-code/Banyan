@@ -41,7 +41,7 @@ export default function CommandPalette({ children, actions }: CommandPaletteProp
             <div style={footerStrip}>
               <span style={footerNote}>↑↓ navigate</span>
               <span style={footerNote}>⏎ select</span>
-              <span style={footerNoteRight}>CF Software · v0.1</span>
+              <span style={footerNoteRight}>Banyan · v0.1</span>
             </div>
           </KBarAnimator>
         </KBarPositioner>
