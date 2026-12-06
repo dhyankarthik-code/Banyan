@@ -15,6 +15,11 @@ if [ -z "${APPLE_CERTIFICATE:-}" ]; then
   exit 0
 fi
 
+if [ -z "${APPLE_CERTIFICATE_PASSWORD:-}" ]; then
+  echo "APPLE_CERTIFICATE is set but APPLE_CERTIFICATE_PASSWORD is not." >&2
+  exit 1
+fi
+
 for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY \
   APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
   value="${!name:-}"

@@ -47,12 +47,12 @@ This app records and transcribes **other people's** voices. Many jurisdictions r
 
 ## Install
 
-Download the installer for your platform from [Releases](https://github.com/dhyankarthik-code/Banyan/releases). You need a Deepgram key, an answer model, and system-audio capture, as listed under [Prerequisites](#prerequisites).
+Download the installer for your platform from [Releases](https://github.com/dhyankarthik-code/Banyan/releases). Onboarding asks for your vault folder, a [Deepgram](https://console.deepgram.com) key, an answer model (a cloud API key, or Ollama or LM Studio running locally), and an audio device. On macOS, install [BlackHole](https://github.com/ExistentialAudio/BlackHole) first so Banyan can hear the call.
 
-The builds are not yet signed with a paid Apple or Windows certificate, so your OS asks once before the first launch:
+The builds are not yet signed with a paid Apple or Windows certificate, so your OS asks you to confirm once before the first launch:
 
-- *Windows:* SmartScreen says "Windows protected your PC". Click **More info**, then **Run anyway**.
-- *macOS (Apple silicon, macOS 14 or later):* macOS refuses to open the app the first time. Open **System Settings → Privacy & Security**, scroll to Security, and click **Open Anyway**.
+- *Windows:* if SmartScreen says "Windows protected your PC", click **More info**, then **Run anyway**.
+- *macOS (Apple silicon, macOS 14 or later):* drag Banyan from the disk image into Applications and open it. macOS blocks it the first time. Close the warning, open **System Settings → Privacy & Security**, and click **Open Anyway** under Security. Confirm with your password or Touch ID, and Banyan opens.
 
 ## Getting started (development)
 

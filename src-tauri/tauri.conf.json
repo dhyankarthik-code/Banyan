@@ -54,6 +54,7 @@
       "entitlements": null,
       "exceptionDomain": "",
       "signingIdentity": null,
+      "hardenedRuntime": false,
       "providerShortName": null
     },
     "windows": {
