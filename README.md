@@ -4,7 +4,7 @@
 
 CF Software is a desktop app that listens to your calls (Zoom, Meet, Teams, or anything else that plays audio), notices when someone asks a question, and puts an answer from *your own notes* on screen within about a second. Answers come from your vault, with the source notes cited, not from a model's general knowledge. If your notes don't cover the question, it says so instead of making something up.
 
-> **Status: beta.** It is used daily on Windows. The macOS build is untested. Expect rough edges, and please open issues for them.
+> **Status: beta.** It is used daily on Windows. The macOS build is untested and needs Apple silicon with macOS 14 or later. Expect rough edges, and please open issues for them.
 
 ## How it works
 
@@ -68,7 +68,7 @@ git clone https://github.com/dhyankarthik-code/Banyan.git && cd Banyan
 # the sidecar with ./.venv's Python.
 python -m venv .venv
 # Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
-pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu   # CPU-only build, much smaller
+pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu   # CPU-only build, much smaller
 pip install -r sidecar/requirements-dev.txt
 
 # Frontend and Tauri

@@ -124,7 +124,7 @@ CF_RERANK_PROFILE=accurate python benchmark_retrieval.py   # slower, better cali
 uvicorn main:app --host 127.0.0.1 --port 8765   # run sidecar standalone
 
 # --- Bundle sidecar for distribution ---
-pyinstaller --onefile main.py --name cf-sidecar
+pyinstaller --onefile main.py --name cf-sidecar --collect-data kernels   # transformers 5 needs kernels' JSON data
 # copy dist/cf-sidecar → ../src-tauri/binaries/cf-sidecar-{target-triple}
 ```
 

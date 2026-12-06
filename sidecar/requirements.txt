@@ -32,8 +32,11 @@ rank-bm25==0.2.2
 flashrank==0.2.10
 
 # Embedding model
-sentence-transformers==3.3.1
-torch==2.5.1  # CPU only — add --index-url https://download.pytorch.org/whl/cpu
+sentence-transformers==5.7.0
+# Pulled in by sentence-transformers. Pinned so Dependabot watches it:
+# 4.x carries open high-severity advisories that 5.10+ fixes.
+transformers==5.26.0
+torch==2.15.0  # CPU only — add --index-url https://download.pytorch.org/whl/cpu
 
 # TODO(A1 follow-up): pandas was here "for the LlamaIndex LanceDB vector
 # store" — LanceDB is gone (simple persisted vector store now). Verify

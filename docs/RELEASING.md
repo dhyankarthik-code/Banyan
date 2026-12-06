@@ -4,7 +4,7 @@ Signed installers are built by `.github/workflows/release.yml` whenever a `v*.*.
 
 1. Installs the dependencies and runs the sidecar test suite as a gate.
 2. Bundles the Python sidecar with PyInstaller and smoke-tests the binary.
-3. Builds the Tauri app for macOS (arm64 and x86_64) and Windows.
+3. Builds the Tauri app for macOS (Apple silicon) and Windows.
 4. Signs the update bundles, and signs and notarizes the macOS builds when certificates are configured.
 5. Publishes a **draft** GitHub Release with the installers and `latest.json`.
 

@@ -36,7 +36,7 @@ echo "[dryrun] === pytest ==="
 # Step 2 — sidecar pyinstaller bundle
 echo "[dryrun] === pyinstaller ==="
 (cd sidecar && rm -rf build dist cf-sidecar.spec && \
-    "$ROOT/$PY" -m PyInstaller --onefile main.py --name cf-sidecar --noconfirm --log-level WARN > pyinstaller.log 2>&1) \
+    "$ROOT/$PY" -m PyInstaller --onefile main.py --name cf-sidecar --noconfirm --log-level WARN --collect-data kernels > pyinstaller.log 2>&1) \
     || { echo "[dryrun] pyinstaller failed; tail of log:"; tail -30 sidecar/pyinstaller.log; exit 1; }
 ls -lh sidecar/dist/
 
