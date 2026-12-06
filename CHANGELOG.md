@@ -17,3 +17,9 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ### Fixed
 - Changing a setting right after onboarding no longer re-sends the vault path, which dropped the loaded index mid-session.
+
+### Removed
+- The Intel Mac build. PyTorch publishes no x86_64 macOS wheels, so it could not be built. The macOS build now needs Apple silicon and macOS 14 or later.
+
+### Security
+- Upgraded the sidecar's ML stack: torch 2.5.1 to 2.15.0 and sentence-transformers 3.3.1 to 5.7.0 (transformers 4.57 to 5.26). This closes the critical and high Dependabot alerts on both packages. Retrieval answers and abstains exactly as before on the benchmark set.
