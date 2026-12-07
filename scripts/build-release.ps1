@@ -23,7 +23,7 @@ if (-not (Test-Path $py)) {
 # ---------- 1. Fresh sidecar binary ----------
 Write-Host "`n[1/3] Building sidecar binary (PyInstaller, onefile)..." -ForegroundColor Cyan
 Set-Location (Join-Path $repoRoot "sidecar")
-& $py -m PyInstaller --onefile main.py --name cf-sidecar --noconfirm --log-level WARN --collect-data kernels
+& $py -m PyInstaller --onefile main.py --name cf-sidecar --noconfirm --log-level WARN --collect-data kernels --exclude-module pkg_resources
 if ($LASTEXITCODE -ne 0) { Write-Error "PyInstaller failed (exit $LASTEXITCODE)" }
 
 # ---------- 2. Place it where Tauri's externalBin expects it ----------
