@@ -4,8 +4,11 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-07
+
 ### Added
 - First public source release, under the Functional Source License 1.1 with Apache 2.0 future license (`FSL-1.1-ALv2`).
+- Installers for Windows and macOS (Apple silicon, macOS 14 or later). They aren't signed with a paid certificate yet, so your OS asks you to confirm once before the first launch. The README's Install section shows how.
 - Choose the answer model. Onboarding has a new Answers step and Settings a new Answers section: pick OpenAI, Anthropic, Gemini, Groq, OpenRouter, Mistral, DeepSeek, xAI, Ollama, LM Studio, or any OpenAI-compatible server. The app lists the models your key can use, recommends one, accepts any model id you type, and runs a speed test (time to first token). The post-call summary can use a second model.
 
 ### Changed
