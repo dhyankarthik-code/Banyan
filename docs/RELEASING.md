@@ -26,6 +26,8 @@ Then:
    - `TAURI_SIGNING_PRIVATE_KEY`: the contents of the private key file.
    - `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`: its password.
 
+The workflow passes `--config src-tauri/tauri.release.conf.json`, which turns on `bundle.createUpdaterArtifacts`. That makes the build sign the update bundles and fail if the key or its password is wrong. A local `tauri build` leaves it off, so it works without the key, but its installers can't be used as updates.
+
 Keep the private key and its password in a password manager. If you lose them, installed copies can't verify new updates, and every user has to reinstall by hand.
 
 ## Code signing (optional)
