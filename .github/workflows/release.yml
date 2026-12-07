@@ -68,11 +68,14 @@ jobs:
           python -m pytest tests/ -q
         shell: bash
 
+      # setuptools 82+ ships no pkg_resources, but the macOS runner still finds
+      # an empty one, and PyInstaller's pkg_resources runtime hook then
+      # crashes the sidecar at boot. Excluding it matches the Windows bundle.
       - name: Build Python sidecar binary (macOS / Linux)
         if: matrix.platform != 'windows-latest'
         run: |
           cd sidecar
-          python -m PyInstaller --onefile main.py --name cf-sidecar --noconfirm --collect-data kernels
+          python -m PyInstaller --onefile main.py --name cf-sidecar --noconfirm --collect-data kernels --exclude-module pkg_resources
           mkdir -p ../src-tauri/binaries
           cp dist/cf-sidecar ../src-tauri/binaries/cf-sidecar-${{ matrix.target }}
           chmod +x ../src-tauri/binaries/cf-sidecar-${{ matrix.target }}
@@ -82,7 +85,7 @@ jobs:
         if: matrix.platform == 'windows-latest'
         run: |
           cd sidecar
-          python -m PyInstaller --onefile main.py --name cf-sidecar --noconfirm --collect-data kernels
+          python -m PyInstaller --onefile main.py --name cf-sidecar --noconfirm --collect-data kernels --exclude-module pkg_resources
           mkdir -p ../src-tauri/binaries
           cp dist/cf-sidecar.exe ../src-tauri/binaries/cf-sidecar-x86_64-pc-windows-msvc.exe
         shell: bash
