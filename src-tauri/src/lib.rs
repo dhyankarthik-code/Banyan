@@ -32,14 +32,11 @@ pub fn exclude_from_capture<R: Runtime>(window: &WebviewWindow<R>) {
 
     #[cfg(target_os = "macos")]
     {
-        use objc2::rc::Retained;
         use objc2_app_kit::{NSWindow, NSWindowSharingType};
 
-        let ns_window = window.ns_window().unwrap() as *mut objc2::runtime::AnyObject;
-        unsafe {
-            let window: &NSWindow = &*(ns_window as *const NSWindow);
-            window.setSharingType(NSWindowSharingType::NSWindowSharingNone);
-        }
+        let ns_window = window.ns_window().unwrap();
+        let window: &NSWindow = unsafe { &*ns_window.cast::<NSWindow>() };
+        window.setSharingType(NSWindowSharingType::None);
         log::info!("Screen-capture exclusion applied (macOS)");
     }
 }
