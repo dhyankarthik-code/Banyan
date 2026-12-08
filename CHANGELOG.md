@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+- A fresh clone now builds for development. `npm run tauri dev` and `cargo test` failed with "resource path `binaries/cf-sidecar-…` doesn't exist", because the bundled sidecar is only produced during a release. Dev builds now create an empty stand-in, and release builds fail early if the real sidecar is missing or empty.
+- The README's setup uses `python3.11` (`py -3.11` on Windows), since plain `python` is often missing from PATH or points at a different version.
+
 ## [0.1.0] - 2026-12-07
 
 ### Added

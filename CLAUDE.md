@@ -128,7 +128,7 @@ pyinstaller --onefile main.py --name cf-sidecar --collect-data kernels --exclude
 # copy dist/cf-sidecar → ../src-tauri/binaries/cf-sidecar-{target-triple}
 ```
 
-In **dev** (`npm run tauri dev`), `lib.rs` launches the sidecar from source using the repo's `.venv` Python — make sure that venv has `requirements.txt` installed. In **release**, it runs the bundled `cf-sidecar` `externalBin`.
+In **dev** (`npm run tauri dev`), `lib.rs` launches the sidecar from source using the repo's `.venv` Python — make sure that venv has `requirements.txt` installed. In **release**, it runs the bundled `cf-sidecar` `externalBin`. tauri-build needs that file to exist even in dev, so `build.rs` creates an empty `src-tauri/binaries/cf-sidecar-{target-triple}` stand-in for debug builds, and fails a release build if the file is still missing or empty.
 
 ## Critical Dev Gotchas
 

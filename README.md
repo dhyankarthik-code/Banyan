@@ -75,8 +75,8 @@ git clone https://github.com/dhyankarthik-code/Banyan.git && cd Banyan
 
 # Python sidecar. The venv MUST live at the repo root: in dev, the Rust shell launches
 # the sidecar with ./.venv's Python.
-python -m venv .venv
-# Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
+python3.11 -m venv .venv          # Windows: py -3.11 -m venv .venv
+# Activate it. Windows: .venv\Scripts\activate    macOS/Linux: source .venv/bin/activate
 pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu   # CPU-only build, much smaller
 pip install -r sidecar/requirements-dev.txt
 
