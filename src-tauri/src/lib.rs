@@ -1,5 +1,5 @@
 use tauri::{Manager, Runtime, WebviewWindow};
-use tauri_plugin_shell::process::CommandEvent;
+use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 
 mod config_store;
@@ -7,6 +7,13 @@ use config_store::{AppConfig, ConfigError};
 
 #[derive(Clone)]
 struct SidecarAuthToken(String);
+
+/// Keeps the sidecar's stdin open for as long as the app runs. The sidecar
+/// exits when its stdin closes, which happens when this is dropped or when
+/// the app exits for any reason, crashes included.
+struct SidecarChild {
+    _child: CommandChild,
+}
 
 // ---------------------------------------------------------------------------
 // Screen-capture exclusion
@@ -190,6 +197,7 @@ pub fn run() {
                     .current_dir(sidecar_dir)
                     .env("CF_DATA_DIR", data_dir_env)
                     .env("CF_SIDECAR_TOKEN", sidecar_auth_token_for_env.clone())
+                    .env("CF_EXIT_WITH_PARENT", "1")
             };
 
             #[cfg(not(debug_assertions))]
@@ -197,9 +205,11 @@ pub fn run() {
                 .sidecar("cf-sidecar")
                 .expect("Failed to find cf-sidecar binary")
                 .env("CF_DATA_DIR", data_dir_env)
-                .env("CF_SIDECAR_TOKEN", sidecar_auth_token_for_env.clone());
+                .env("CF_SIDECAR_TOKEN", sidecar_auth_token_for_env.clone())
+                .env("CF_EXIT_WITH_PARENT", "1");
 
-            let (mut rx, _child) = sidecar_command.spawn().expect("Failed to spawn cf-sidecar");
+            let (mut rx, child) = sidecar_command.spawn().expect("Failed to spawn cf-sidecar");
+            app.manage(SidecarChild { _child: child });
 
             // Drain sidecar stdout/stderr in a background task so the
             // pipe buffer never fills up and deadlocks the sidecar.
