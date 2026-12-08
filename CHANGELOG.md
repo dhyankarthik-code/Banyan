@@ -4,7 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-08
+
 ### Fixed
+- Closing Banyan now also stops its background service. Before, it kept running and held port 8765, so the app didn't work when reopened until you restarted the computer or ended `cf-sidecar` in Task Manager. The service now exits when the app does, including after a crash.
 - A fresh clone now builds for development. `npm run tauri dev` and `cargo test` failed with "resource path `binaries/cf-sidecar-…` doesn't exist", because the bundled sidecar is only produced during a release. Dev builds now create an empty stand-in, and release builds fail early if the real sidecar is missing or empty.
 - The README's setup uses `python3.11` (`py -3.11` on Windows), since plain `python` is often missing from PATH or points at a different version.
 

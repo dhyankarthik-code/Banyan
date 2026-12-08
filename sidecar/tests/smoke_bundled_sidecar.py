@@ -29,6 +29,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from urllib.error import URLError
 from urllib.request import urlopen
 
 import websockets
@@ -51,6 +52,7 @@ HTTP_TIMEOUT_SEC = 60   # bundled torch + sentence-transformers takes a while to
 WS_TIMEOUT_SEC = 5
 INDEX_TIMEOUT_SEC = 300  # first run downloads the embedding model
 RERANKER_TIMEOUT_SEC = 180  # first run downloads the reranker model
+EXIT_TIMEOUT_SEC = 15  # the sidecar forces its exit 5s after stdin closes
 IS_WINDOWS = platform.system() == "Windows"
 
 
@@ -141,6 +143,20 @@ def assert_reranker_loads(log_path: Path) -> None:
     raise TimeoutError(f"reranker did not load within {RERANKER_TIMEOUT_SEC}s")
 
 
+def assert_exits_when_app_closes(proc: subprocess.Popen) -> None:
+    # lib.rs holds the sidecar's stdin open for the app's whole life, so
+    # closing it here is what the app quitting or crashing looks like. The
+    # onefile bootloader exits only after its child does, so waiting on it
+    # covers both processes.
+    proc.stdin.close()
+    proc.wait(timeout=EXIT_TIMEOUT_SEC)
+    try:
+        urlopen(HTTP_URL, timeout=2)
+    except (URLError, OSError):
+        return
+    raise AssertionError("something still serves port 8765 after the sidecar exited")
+
+
 def read_log(log_path: Path) -> str:
     # A separate handle, so the child's shared write position never moves.
     return log_path.read_bytes().decode("utf-8", errors="replace")
@@ -181,12 +197,14 @@ def main() -> int:
     log = open(log_path, "wb")
     proc = subprocess.Popen(
         [str(BINARY_PATH)],
+        stdin=subprocess.PIPE,
         stdout=log,
         stderr=subprocess.STDOUT,
         env={
             **os.environ,
             "CF_SIDECAR_TOKEN": SMOKE_TOKEN,
             "CF_DATA_DIR": str(data_dir),
+            "CF_EXIT_WITH_PARENT": "1",
         },
         start_new_session=not IS_WINDOWS,
     )
@@ -206,7 +224,13 @@ def main() -> int:
         assert_reranker_loads(log_path)
         print("Reranker loaded.")
 
-        print("PASS: bundled sidecar boots, serves IPC, enforces auth, indexes, and reranks.")
+        assert_exits_when_app_closes(proc)
+        print("Exited when its stdin closed (the app quitting).")
+
+        print(
+            "PASS: bundled sidecar boots, serves IPC, enforces auth, indexes, reranks, "
+            "and exits with the app."
+        )
         return 0
     except Exception as e:
         print(f"FAIL: {e}", file=sys.stderr)

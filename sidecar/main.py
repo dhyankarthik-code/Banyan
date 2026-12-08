@@ -12,6 +12,9 @@ import json
 import logging
 import os
 import secrets
+import sys
+import threading
+import time
 from contextlib import asynccontextmanager
 from datetime import datetime
 from typing import TYPE_CHECKING, Optional
@@ -1021,15 +1024,48 @@ def _is_authorized(websocket: WebSocket) -> bool:
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
+FORCED_EXIT_AFTER_SEC = 5
+
+
+def exit_when_parent_closes_stdin(server: uvicorn.Server) -> None:
+    """Shut down once the app that launched us is gone.
+
+    The Tauri shell holds the write end of our stdin for its whole life, so
+    EOF means it exited, cleanly or not. Without this the sidecar outlives the
+    app and the next launch can't bind port 8765.
+    """
+    if sys.stdin is None:
+        log.warning("No stdin; the sidecar won't exit with the app")
+        return
+
+    def watch() -> None:
+        try:
+            sys.stdin.buffer.read()
+        except (OSError, ValueError):
+            pass
+        log.info("App exited (stdin closed); shutting down")
+        server.should_exit = True
+        time.sleep(FORCED_EXIT_AFTER_SEC)
+        log.warning("Graceful shutdown stalled; exiting now")
+        os._exit(0)
+
+    threading.Thread(target=watch, name="parent-watch", daemon=True).start()
+
+
 if __name__ == "__main__":
     # Pass the app object directly (NOT the "main:app" string) so the
     # binary works both as `python main.py` and as a frozen PyInstaller
     # bundle. The string form needs `main` to be importable from
     # sys.path, which it isn't inside the bundle.
-    uvicorn.run(
-        app,
-        host="127.0.0.1",
-        port=8765,
-        log_level="info",
-        ws="websockets",
+    server = uvicorn.Server(
+        uvicorn.Config(
+            app,
+            host="127.0.0.1",
+            port=8765,
+            log_level="info",
+            ws="websockets",
+        )
     )
+    if os.environ.get("CF_EXIT_WITH_PARENT") == "1":
+        exit_when_parent_closes_stdin(server)
+    server.run()
